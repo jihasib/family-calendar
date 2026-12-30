@@ -12,26 +12,96 @@ export async function api(action,opts={}){
  return payload
 }
 let token='',client
+const isRecovery=()=>new URLSearchParams(location.hash.slice(1)).get('type')==='recovery'||/(?:^#|&)error(?:_code)?=/.test(location.hash)
+const recovering=isRecovery()
+window.addEventListener('hashchange',()=>{if(isRecovery())location.reload()})
 if(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&pk?.startsWith('sb_publishable_')){
- client=createClient(url,pk,{auth:{detectSessionInUrl:false}})
+ client=createClient(url,pk,{auth:recovering?{detectSessionInUrl:true,flowType:'implicit',persistSession:false,autoRefreshToken:false,storageKey:'calendar-recovery'}:{detectSessionInUrl:false,flowType:'implicit'}})
 }
 const frame=children=><div className="gate"><section className="stack"><img width="54" alt="" src="/icon.svg"/>{children}</section></div>
+function Recovery(){
+ const [account,setAccount]=S(''),[status,setStatus]=S('loading'),[msg,warn]=S('')
+ E(()=>{
+   let active=true
+   client.auth.getSession().then(({data})=>{
+     history.replaceState(null,'','/')
+     if(!active)return
+     if(!data.session?.user?.email){setStatus('expired');return}
+     setAccount(data.session.user.email)
+     setStatus('ready')
+   }).catch(()=>{history.replaceState(null,'','/');if(active)setStatus('expired')})
+   return()=>{active=false}
+ },[])
+ if(status==='loading')return frame(<p>Checking reset link…</p>)
+ if(status==='expired')return frame(<><h2>Reset link unavailable</h2><p>It may have expired or already been used. Request a new email and open the newest link.</p><button className="solid" onClick={()=>location.replace('/?forgot=1')}>Request another link</button></>)
+ if(status==='done')return frame(<><h2>Password updated</h2><p>Sign in to the calendar with your new password. Your parent PIN stays the same.</p><button className="solid" onClick={()=>location.replace('/')}>Back to sign in</button></>)
+ async function change(e){
+   e.preventDefault()
+   const form=new FormData(e.currentTarget),password=form.get('password')
+   if(password.length<8||!/[0-9]/.test(password)||!/[\p{P}\p{S}]/u.test(password))return warn('Use at least 8 characters, one number and one special character.')
+   if(password!==form.get('confirm'))return warn('The passwords don’t match.')
+   setStatus('saving');warn('')
+   try{
+     const {error}=await client.auth.updateUser({password})
+     if(error){
+       if([401,403].includes(error.status)||error.name==='AuthSessionMissingError'){setStatus('expired');return}
+       warn(error.code==='same_password'?'Choose a different password.':'Try a stronger password or request a fresh link.')
+       setStatus('ready');return
+     }
+     await client.auth.signOut({scope:'global'}).catch(()=>{})
+     setStatus('done')
+   }catch{warn('Connection interrupted. Try signing in before requesting a new link.');setStatus('ready')}
+ }
+ return frame(<form className="stack" onSubmit={change}>
+ <h2>New calendar password</h2><p style={{overflowWrap:'anywhere'}}>{account}</p>
+ <p>Use at least 8 characters, one number and one special character.</p>
+ <label>New password<input type="password" name="password" required minLength={8} autoComplete="new-password"/></label>
+ <label>Confirm password<input type="password" name="confirm" required autoComplete="new-password"/></label>
+ {msg&&<p role="alert">{msg}</p>}
+ <button className="solid" disabled={status==='saving'}>{status==='saving'?'Saving…':'Save new password'}</button>
+ <button type="button" className="link" disabled={status==='saving'} onClick={()=>location.replace('/')}>Cancel</button></form>)
+}
+function Forgot({email,back}){
+ const [busy,wait]=S(false),[sent,done]=S(false),[msg,warn]=S('')
+ async function send(e){
+   e.preventDefault()
+   const address=new FormData(e.currentTarget).get('email').trim()
+   wait(true);warn('')
+   try{
+     const {error}=await client.auth.resetPasswordForEmail(address,{redirectTo:'https://calendar.myfamilystar.com/'})
+     if(error){warn(error.status===429?'Too many requests. Wait before trying again.':'Unable to send a reset email. Try again later.');return}
+     done(true)
+   }catch{warn('Check your connection and try again.')}finally{wait(false)}
+ }
+ return frame(<form className="stack" onSubmit={send}>
+ <h2>{sent?'Check your email':'Reset calendar password'}</h2>
+ {sent?<p role="status">If that address has a calendar account, look for a password reset link in your inbox or spam folder. Open the newest link on your personal device.</p>:<>
+ <p>Enter the email you use for the family calendar. Your parent PIN will stay the same.</p>
+ <label>Email<input name="email" type="email" autoComplete="email" defaultValue={email} required/></label>
+ {msg&&<p role="alert">{msg}</p>}
+ <button className="solid" disabled={busy}>{busy?'Sending…':'Send reset link'}</button></>}
+ <button className="link" type="button" disabled={busy} onClick={back}>Back to sign in</button></form>)
+}
 export function Cloud({App}){
+ const [forgot,setForgot]=S(new URLSearchParams(location.search).get('forgot')==='1'),address=R('')
  const [user,login]=S(undefined),[error,warn]=S(''),[busy,wait]=S(false)
- E(()=>{if(!client)return
+ E(()=>{if(!client||recovering)return
  const {data}=client.auth.onAuthStateChange((event,session)=>{if(!session)token='';login(session?.user?.id||null)})
  return()=>data.subscription.unsubscribe()},[])
  if(!client)return frame(<><h2>Connect your calendar</h2><p>Add your Supabase project URL and publishable key in Vercel, then redeploy. See the setup guide.</p></>)
+ if(recovering)return <Recovery/>
+ if(forgot)return <Forgot email={address.current} back={()=>{history.replaceState(null,'',location.pathname);setForgot(false)}}/>
  if(user===undefined)return frame(<p>Opening your calendar…</p>)
  if(user)return <Shared App={App} key={user}/>
  return frame(<form className="stack" onSubmit={async e=>{
  e.preventDefault();wait(true);warn('')
  try{const data=new FormData(e.target),{error}=await client.auth.signInWithPassword({email:data.get('email').trim(),password:data.get('password')});if(error)warn('Could not sign in. Check your family email, password and connection.')}catch{warn('Could not connect.')}finally{wait(false)}
  }}><h2>Family calendar</h2><p>Sign in with your family account.</p>
- <label>Email<input name="email" type="email" autoComplete="username" required/></label>
+ <label>Email<input name="email" type="email" autoComplete="username" defaultValue={address.current} required/></label>
  <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
  {error&&<p role="alert">{error}</p>}<button className="solid" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
- <p><a href="https://www.myfamilystar.com/privacy">Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
+ <button type="button" className="link" disabled={busy} onClick={e=>{address.current=e.currentTarget.form.elements.email.value;setForgot(true)}}>Forgot password?</button>
+ <p><a href="https://www.myfamilystar.com/privacy" >Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
 }
 async function signOut(){
  token='';await client.rpc('family_lock');await client.auth.signOut({scope:'local'})
