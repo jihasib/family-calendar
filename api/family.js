@@ -1,0 +1,124 @@
+import {createClient} from '@supabase/supabase-js'
+import {randomBytes,timingSafeEqual} from 'node:crypto'
+import {project,publishable} from '../project.js'
+import {seal,unseal,feedText,parseIcs,googleToken,googleEvents,scan,due,json,hash} from '../providers.js'
+const env=process.env
+const options={auth:{autoRefreshToken:false,persistSession:false}}
+const db=()=>createClient(project,env.SUPABASE_SECRET_KEY,options)
+const production=()=>env.APP_URL||('https://'+env.VERCEL_PROJECT_PRODUCTION_URL)
+const redirect=()=>production()+'/api/family'
+const stamp=()=>new Date().toISOString()
+async function check(q){const {data,error}=await q;if(error)throw error;return data}
+const config=()=>check(db().from('calendar_config').select('*').eq('id',1).single())
+const update=fields=>check(db().from('calendar_config').update(fields).eq('id',1))
+const sources=()=>check(db().from('calendar_sources').select('*'))
+async function sync(s){
+ const client=db()
+ const at=stamp()
+ const claimed=await check(client.from('calendar_sources').update({attempted:at}).eq('id',s.id).or('attempted.is.null,attempted.lt.'+new Date(Date.now()-45000).toISOString()).select('id'))
+ if(!claimed.length)return
+ try{
+ const secret=unseal(s.encrypted)
+ const events=s.kind==='ics'?parseIcs(await feedText(secret),s):await googleEvents(secret,s)
+ const prev=await check(client.from('calendar_cache').select('events').eq('id',s.id).maybeSingle())
+ if(!prev||JSON.stringify(prev.events.map(e=>Object.entries(e).sort()))!==JSON.stringify(events.map(e=>Object.entries(e).sort())))
+ await check(client.from('calendar_cache').upsert({id:s.id,events,updated:at}))
+ await check(client.from('calendar_sources').update({synced:at,problem:null}).eq('id',s.id))
+ }catch{
+ await check(client.from('calendar_sources').update({problem:s.kind==='google'?'Reconnect Google or check Calendar API access.':'Check public HTTPS feed, date rules and size (2 MB, 800 events).'}).eq('id',s.id))
+ }
+}
+async function mail(cfg){
+ if(!cfg.recipient||!env.RESEND_API_KEY||!env.REMINDER_FROM)return
+ const client=db()
+ const {plan,done}=await check(client.from('family_board').select('plan,done').eq('id',1).single())
+ if(!plan)return
+ const cache=await check(client.from('calendar_cache').select('events'))
+ const alerts=due([...plan.events,...cache.flatMap(c=>c.events)],undefined,done)
+ let failed=false
+ for(const a of alerts){
+ const claim=await client.from('calendar_mail').insert({fingerprint:a.id})
+ if(claim.error?.code==='23505')continue
+ if(claim.error)throw claim.error
+ try{
+ await json('https://api.resend.com/emails',{method:'POST',headers:{Authorization:'Bearer '+env.RESEND_API_KEY,'Content-Type':'application/json','Idempotency-Key':a.id},body:JSON.stringify({from:env.REMINDER_FROM,to:[cfg.recipient],subject:'Family calendar reminder',text:a.title+'\n'+a.when+' (Pacific time)\n'+production()})})
+ }catch{failed=true;await check(client.from('calendar_mail').delete().eq('fingerprint',a.id))}
+ }
+ await update({last_email_problem:failed?'Delivery failed. Check Resend.':null})
+}
+async function tick(cfg){
+ await update({last_run:stamp()})
+ await mail(cfg)
+ const rows=(await sources()).filter(s=>!s.attempted||Date.now()-Date.parse(s.attempted)>=((s.kind==='ics'?60:15)*60-30)*1000)
+ await Promise.allSettled(rows.map(sync))
+}
+async function authorize(req){
+ const auth=req.headers.authorization||''
+ if(!auth.startsWith('Bearer ')||!req.headers['x-family-unlock'])throw Error()
+ const client=createClient(project,publishable,{...options,global:{headers:{Authorization:auth}}})
+ const {data,error}=await client.auth.getUser(auth.slice(7))
+ if(error||!data.user?.email_confirmed_at||!await check(client.rpc('family_parent',{unlock_token:req.headers['x-family-unlock']})))throw Error()
+ return data.user
+}
+async function callback(req,res){
+ const state=req.query.state,code=req.query.code,cookie=req.headers.cookie?.match(/(?:^|;\s*)__Host-gstate=([a-f0-9]{64})(?:;|$)/)?.[1]
+ if(!cookie||state!==cookie||typeof code!=='string')throw Error()
+ res.setHeader('Set-Cookie','__Host-gstate=; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=0')
+ const client=db()
+ const pending=await check(client.from('calendar_oauth').delete().eq('nonce',hash(state)).gt('expires',stamp()).select().single())
+ const result=await googleToken({grant_type:'authorization_code',code,redirect_uri:redirect()})
+ if(!result.refresh_token)throw Error()
+ const row=await check(client.from('calendar_sources').insert({kind:'google',label:pending.label,person:pending.person,reminder:pending.reminder,encrypted:seal(result.refresh_token)}).select().single())
+ await sync(row)
+ return res.redirect(303,'/?google=connected')
+}
+export default async function handler(req,res){
+ res.setHeader('Cache-Control','private, no-store')
+ res.setHeader('Referrer-Policy','no-referrer')
+ const fail=(n,message)=>res.status(n).json({error:message})
+ if(!env.SUPABASE_SECRET_KEY||!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(production())||req.headers.host!==new URL(production()).host)return fail(503,'Use the production Vercel link and check server settings.')
+ if(req.method==='GET'){try{return await callback(req,res)}catch{return res.redirect(303,'/?google=failed')}}
+ if(req.method!=='POST'||!req.headers['content-type']?.includes('application/json'))return fail(405,'Invalid request.')
+ const {action,label,person,reminder,id,url,photo}=req.body||{}
+ try{
+ if(action==='tick'){
+ const given=req.headers['x-calendar-job']
+ if(typeof given!=='string'||!/^[a-f0-9]{64}$/.test(given))return fail(403,'Denied')
+ const cfg=await config()
+ if(!cfg.endpoint||!timingSafeEqual(Buffer.from(given),Buffer.from(cfg.job_token)))return fail(403,'Denied')
+ await tick(cfg);return res.json({ok:true})
+ }
+ if(req.headers.origin!==production())return fail(403,'Use your production calendar.')
+ let user
+ try{user=await authorize(req)}catch{return fail(403,'Unlock Parent again before continuing.')}
+ if(action==='scan')return res.json(await scan(photo))
+ const client=db(),cfg=await config()
+ if(action==='list')return res.json({sources:(await sources()).map(({encrypted,...s})=>s),account:user.email,mail:!!cfg.recipient,active:!!cfg.endpoint,last:cfg.last_run,issue:cfg.last_email_problem,google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),vision:!!env.OPENAI_API_KEY,mailReady:!!(env.RESEND_API_KEY&&env.REMINDER_FROM)})
+ if(action==='start'||action==='stop'){await update({endpoint:action==='start'?redirect():null});return res.json({ok:true})}
+ if(action==='email'){
+ if(req.body.enable&&(!env.RESEND_API_KEY||!env.REMINDER_FROM))return fail(400,'Add Resend and a verified sender first.')
+ await update({recipient:req.body.enable===true?user.email:null,last_email_problem:null});return res.json({ok:true})
+ }
+ if(action==='remove'||action==='refresh'){
+ const source=await check(client.from('calendar_sources').select().eq('id',id).single())
+ if(action==='remove')await check(client.from('calendar_sources').delete().eq('id',id))
+ else await sync(source)
+ return res.json({ok:true})
+ }
+ if(!/^[0-9a-f]{64}$/i.test(env.CALENDAR_KEY))return fail(503,'Configure the 64-character CALENDAR_KEY.')
+ if(!['ics','google'].includes(action)||!Number.isInteger(person)||person<0||person>4||![0,15,60,1440].includes(reminder)||typeof label!=='string'||!label.trim()||label.length>80)return fail(400,'Choose a calendar name and person.')
+ if((await sources()).length>=12)return fail(400,'Remove a connection first. Maximum 12.')
+ const props={label:label.trim(),person,reminder}
+ if(action==='ics'){
+ if(typeof url!=='string'||!/^https:|^webcal:/i.test(url)||url.length>2048)return fail(400,'Enter a public HTTPS feed URL.')
+ const row=await check(client.from('calendar_sources').insert({...props,kind:'ics',encrypted:seal(url)}).select().single())
+ await sync(row);return res.json({ok:true})
+ }
+ if(!env.GOOGLE_CLIENT_ID||!env.GOOGLE_CLIENT_SECRET)return fail(503,'Set up Google OAuth first.')
+ const state=randomBytes(32).toString('hex')
+ await check(client.from('calendar_oauth').insert({...props,nonce:hash(state),owner_id:user.id,expires:new Date(Date.now()+600000).toISOString()}))
+ res.setHeader('Set-Cookie','__Host-gstate='+state+'; Secure; HttpOnly; SameSite=Lax; Path=/; Max-Age=600')
+ const params=new URLSearchParams({client_id:env.GOOGLE_CLIENT_ID,redirect_uri:redirect(),response_type:'code',access_type:'offline',prompt:'consent select_account',scope:'https://www.googleapis.com/auth/calendar.events.owned.readonly',state})
+ return res.json({url:'https://accounts.google.com/o/oauth2/v2/auth?'+params})
+ }catch{return fail(502,action==='scan'?'AI scan unavailable. Check the key, billing and photo size, or use local scanning.':'Could not complete this request. Check provider settings.')}
+}
