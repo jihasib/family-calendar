@@ -97,6 +97,28 @@ export default async function handler(req,res){
  if(req.headers.origin!==host)return fail(403,'Use your production calendar.')
  let user
  try{user=await authorize(req)}catch{return fail(403,'Unlock Parent again before continuing.')}
+ if(['appointments','saveAppointment','deleteAppointment'].includes(action)){
+ const table=()=>db().from('calendar_private_entries')
+ const mine=q=>q.eq('owner_id',user.id)
+ if(action==='appointments'){
+ const rows=await check(mine(table().select('id,encrypted')))
+ return res.json(rows.map(row=>({id:row.id,...JSON.parse(unseal(row.encrypted))})))
+ }
+ if(action==='deleteAppointment'){
+ await check(mine(table().delete()).eq('id',id).select('id').single())
+ return res.json({ok:true})
+ }
+ const {title,location,date,start,end,p,visibility}=req.body.entry||{}
+ const validTime=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)
+ if(!['parents','busy'].includes(visibility)||!Number.isInteger(p)||p<0||p>4||
+ typeof title!=='string'||!title.trim()||title.length>250||typeof location!=='string'||location.length>500||
+ typeof date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
+ !validTime(start)||!validTime(end)||start>=end)return fail(400,'Check the appointment name, date and times.')
+ const busy=visibility==='busy'
+ const record={encrypted:seal(JSON.stringify({title,location,date,start,end,p,visibility})),day:busy?date:null,starts:busy?start:null,ends:busy?end:null}
+ await check((id?mine(table().update(record)).eq('id',id):table().insert({...record,owner_id:user.id})).select('id').single())
+ return res.json({ok:true})
+ }
  if(action==='scan')return res.json(await scan(photo))
  const client=db(),cfg=await config()
  if(action==='list')return res.json({sources:(await sources()).map(({encrypted,...s})=>s),account:user.email,mail:!!cfg.recipient,active:!!cfg.endpoint,last:cfg.last_run,issue:cfg.last_email_problem,google:!!(env.GOOGLE_CLIENT_ID&&env.GOOGLE_CLIENT_SECRET),vision:!!env.OPENAI_API_KEY,mailReady:!!(env.RESEND_API_KEY&&env.REMINDER_FROM)})

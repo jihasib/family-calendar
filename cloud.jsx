@@ -111,7 +111,12 @@ function Shared({App}){
  let active=true
  async function refresh(){
  const {data,error}=await client.from('calendar_cache').select('events')
- if(active&&!error)cacheEvents(data.flatMap(c=>c.events))
+ const slots=await client.from('calendar_private_entries').select('id,day,starts,ends')
+ if(!active)return
+ if(error||slots.error)warn('Some calendars could not refresh. Check your connection.')
+ if(!error)cacheEvents([...data.flatMap(c=>c.events),...(slots.data||[]).map(x=>({
+ id:'busy-'+x.id,date:x.day,start:x.starts.slice(0,5),end:x.ends.slice(0,5),title:'Busy',repeat:'Once',p:'busy',icon:'🔒',busy:true
+ }))])
  }
  refresh();window.addEventListener('online',refresh)
  return()=>{active=false;window.removeEventListener('online',refresh)}

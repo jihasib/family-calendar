@@ -39,8 +39,12 @@ export function parseText(raw,d){
  const lines=raw.split('\n').map(l=>l.trim()).filter(Boolean)
  const match=raw.match(/\b(?:\d{4}-\d\d?-\d\d?|\d{1,2}[\/-]\d{1,2}(?:[\/-]\d{2,4})?|(?:Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)[a-z]*\s+\d{1,2}(?:,? +\d{4})?)\b/i)?.[0]
  let day=match&&new Date(match.replaceAll('-','/')+(/\d{4}|\d+[/\-]\d+[/\-]\d+/.test(match)?'':' '+d.getFullYear()))
+ const range=raw.match(/\b(\d{1,2})(?::([0-5]\d))?\s*([ap]m)?\s*(?:[-–—]|to)\s*(\d{1,2})(?::([0-5]\d))?\s*([ap]m)\b/i)
+ const hours=(h,m,part)=>+h>12||+h===0?NaN:+h%12+(part.toLowerCase()==='pm'?12:0)+Number(m||0)/60
  const t=raw.match(/\b(\d{1,2})(?::(\d{2}))?\s*([ap])\.?m\.?/i)||raw.match(/\b(\d{1,2}):(\d\d)\b/)
  let h=t?(t[3]?+t[1]%12+(t[3].toLowerCase()==='p'?12:0):+t[1])+(+t[2]||0)/60:NaN
+ if(range)h=hours(range[1],range[2],range[3]||range[6])
+ const finish=range?hours(range[4],range[5],range[6]):Math.min(h+1,23+59/60)
  const location=lines.find(x=>/^(where|location|address)\b|\d+ .*\b(st|street|ave|rd|road|blvd)\b/i.test(x))||''
- return {title:(lines.find(l=>l!==location&&!/^(when|time|date)\b/i.test(l))||'').replace(/^(title|event):\s*/i,''),location:location.replace(/^(where|location|address):?\s*/i,''),date:day&&!isNaN(day)?key(day):'',start:h<24?time(h):'',end:h<24?time(Math.min(h+1,23+59/60)):''}
+ return {title:(lines.find(l=>l!==location&&!/^(when|time|date)\b/i.test(l))||'').replace(/^(title|event|subject):\s*/i,''),location:location.replace(/^(where|location|address):?\s*/i,''),date:day&&!isNaN(day)?key(day):'',start:h<24?time(h):'',end:finish>h&&finish<24?time(finish):''}
 }

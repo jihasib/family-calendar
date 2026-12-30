@@ -211,3 +211,7 @@ select{appearance:none;padding-right:1.65rem;background:white url("data:image/sv
 @media(max-width:1220px){.actions .gatebtn span{display:none}.gatebtn{padding:0;width:46px}}
 @media(max-width:1090px){.actions span{display:none}.actions button{padding:0;min-width:44px}}
 @media(max-width:699px){.weather{grid-column:3}.live{font-size:.8rem}.family h1{font-size:1.2rem}.actions{gap:2px}.actions .gatebtn{width:44px}.live small{font-size:.68rem}}
+
+.app .pbusy{background:#e6ecf4;color:#334155;border-left:4px solid #64748b}
+.stack .invite{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:14px;min-height:112px;font:inherit}
+.stack .appointment{overflow-wrap:anywhere;text-align:left;display:grid;gap:5px;padding:14px;border:1px solid #dbe4f0;border-radius:16px;background:#f6f9ff}
