@@ -96,6 +96,43 @@ export default async function handler(req,res){
  }
  if(req.headers.origin!==host)return fail(403,'Use your production calendar.')
  let user
+ if(req.headers['x-board-proof']){
+ const proof=req.headers['x-board-proof']
+ if(host!==custom||typeof proof!=='string'||!/^\d{13}\.[a-f0-9-]{36}\.[a-f0-9]{64}$/.test(proof))return fail(403,'Reopen the calendar.')
+ const verify=await fetch('https://app.myfamilystar.com/api/calendar-verify',{method:'POST',headers:{'x-calendar-proof':proof},redirect:'error',signal:AbortSignal.timeout(7000)})
+ if(!verify.ok)return fail(403,'Please reopen the calendar from your dashboard.')
+ const verified=await verify.json()
+ if(verified.verified!==true||verified.sid!==proof.split('.')[1])return fail(403,'Reopen the calendar.')
+ const call=(operation,params={})=>check(db().rpc('calendar_dashboard',{sid:verified.sid,operation,params}))
+ const unlock_token=req.headers['x-family-unlock']||null
+ if(action==='board'){
+ const {operation,params}=req.body
+ if(!['read','imports','unlock','lock','save','check'].includes(operation))return fail(400,'Unknown operation.')
+ try{return res.json({data:await call(operation,{...params,unlock_token})})}
+ catch{return fail(409,'Reopen the calendar to refresh your board and check your PIN.')}
+ }
+ if(action==='boardPhotos'){
+ const {operation,paths}=req.body
+ if(!Array.isArray(paths)||!paths.length||paths.length>30||paths.some(x=>typeof x!=='string'||!/^[a-zA-Z0-9-]{6,64}\.jpg$/.test(x)))return fail(400,'Invalid photo.')
+ const board=await call('read')
+ const storage=db().storage.from('family-photos')
+ if(operation==='download'&&paths.length===1&&board.plan.photos.includes(paths[0])){
+ const result=await check(storage.createSignedUrl(paths[0],60))
+ return res.json({url:result.signedUrl})
+ }
+ await call('parent',{unlock_token})
+ if(paths.some(x=>board.plan.photos.includes(x)))return fail(400,'Photo is in use.')
+ if(operation==='upload'&&paths.length===1&&typeof photo==='string'&&photo.startsWith('data:image/jpeg;base64,')){
+ const bytes=Buffer.from(photo.slice(23),'base64')
+ if(bytes.length>3000000||bytes[0]!==255||bytes[1]!==216)return fail(400,'Choose a smaller JPEG.')
+ await check(storage.upload(paths[0],bytes,{contentType:'image/jpeg',upsert:false}))
+ return res.json({ok:true})
+ }
+ if(operation==='remove')return res.json({data:await check(storage.remove(paths))})
+ return fail(400,'Unknown operation.')
+ }
+ try{user=await call('parent',{unlock_token})}catch{return fail(403,'Unlock Parent again before continuing.')}
+ }else
  try{user=await authorize(req)}catch{return fail(403,'Unlock Parent again before continuing.')}
  if(['appointments','saveAppointment','deleteAppointment'].includes(action)){
  const table=()=>db().from('calendar_private_entries')

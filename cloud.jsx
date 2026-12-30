@@ -3,7 +3,52 @@ import {createClient} from '@supabase/supabase-js'
 import {sample} from './model'
 import {LockKeyhole,LockKeyholeOpen} from 'lucide-react'
 import {project as url,publishable as pk} from './project.js'
+const embedded=window!==window.parent&&new URLSearchParams(location.search).get('board')==='1'
+const hosts=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
+let current='',waiting=null
+function proof(){
+ if(+current.split('.')[0]>Date.now()+10000)return Promise.resolve(current)
+ if(waiting)return waiting
+ waiting=new Promise((resolve,reject)=>{
+  function finish(value){
+   clearTimeout(timeout);window.removeEventListener('message',receive)
+   if(!value){reject(Error('Reopen your dashboard to continue.'));return}
+   current=value;resolve(value)
+  }
+  function receive(e){
+   if(e.source===parent&&hosts.includes(e.origin)&&e.data?.type==='calendar-proof')finish(e.data.proof)
+  }
+  const timeout=setTimeout(()=>finish(''),10000)
+  window.addEventListener('message',receive)
+  parent.postMessage('calendar-request','*')
+ }).finally(()=>{waiting=null})
+ return waiting
+}
+async function relay(action,opts={}){
+ const res=await fetch('/api/family',{method:'POST',headers:{'Content-Type':'application/json','x-board-proof':await proof(),'x-family-unlock':token},body:JSON.stringify({action,...opts})})
+ if(!res.ok){current='';throw Error(res.status===403?'Unlock Parent or reopen your calendar.':'Refresh your board and try again.')}
+ return res.json()
+}
+async function boardCall(operation,params){
+ try{return await relay('board',{operation,params})}
+ catch(error){return {error}}
+}
+const rpc=(name,params)=>embedded?boardCall(name.replace('family_',''),params):client.rpc(name,params)
+const boardBucket={
+ async download(path){
+  try{
+   const {url}=await relay('boardPhotos',{operation:'download',paths:[path]})
+   const r=await fetch(url);return r.ok?{data:await r.blob()}:{error:true}
+  }catch{return {error:true}}
+ },
+ async upload(path,blob){
+  const photo=await new Promise((resolve,reject)=>{const f=new FileReader();f.onload=()=>resolve(f.result);f.onerror=reject;f.readAsDataURL(blob)})
+  return relay('boardPhotos',{operation:'upload',paths:[path],photo})
+ },
+ remove:paths=>relay('boardPhotos',{operation:'remove',paths})
+}
 export async function api(action,opts={}){
+ if(embedded)return relay(action,opts)
  const {data}=await client.auth.getSession()
  if(!data.session||!token)throw Error('Unlock Parent first.')
  const res=await fetch('/api/family',{method:'POST',headers:{'Content-Type':'application/json',Authorization:'Bearer '+data.session.access_token,'x-family-unlock':token},body:JSON.stringify({action,...opts})})
@@ -15,7 +60,7 @@ let token='',client
 const isRecovery=()=>new URLSearchParams(location.hash.slice(1)).get('type')==='recovery'||/(?:^#|&)error(?:_code)?=/.test(location.hash)
 const recovering=isRecovery()
 window.addEventListener('hashchange',()=>{if(isRecovery())location.reload()})
-if(/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&pk?.startsWith('sb_publishable_')){
+if(!embedded&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&pk?.startsWith('sb_publishable_')){
  client=createClient(url,pk,{auth:recovering?{detectSessionInUrl:true,flowType:'implicit',persistSession:false,autoRefreshToken:false,storageKey:'calendar-recovery'}:{detectSessionInUrl:false,flowType:'implicit'}})
 }
 const frame=children=><div className="gate"><section className="stack"><img width="54" alt="" src="/icon.svg"/>{children}</section></div>
@@ -88,6 +133,7 @@ export function Cloud({App}){
  E(()=>{if(!client||recovering)return
  const {data}=client.auth.onAuthStateChange((event,session)=>{if(!session)token='';login(session?.user?.id||null)})
  return()=>data.subscription.unsubscribe()},[])
+ if(embedded)return <Shared App={App}/>
  if(!client)return frame(<><h2>Connect your calendar</h2><p>Add your Supabase project URL and publishable key in Vercel, then redeploy. See the setup guide.</p></>)
  if(recovering)return <Recovery/>
  if(forgot)return <Forgot email={address.current} back={()=>{history.replaceState(null,'',location.pathname);setForgot(false)}}/>
@@ -104,7 +150,8 @@ export function Cloud({App}){
  <p><a href="https://www.myfamilystar.com/privacy" >Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
 }
 async function signOut(){
- token='';await client.rpc('family_lock');await client.auth.signOut({scope:'local'})
+ if(embedded){token='';parent.postMessage('calendar-close','*');return}
+ token='';await rpc('family_lock');await client.auth.signOut({scope:'local'})
 }
 function Pin({setup,cancel,unlock}){
  const [error,warn]=S(''),[busy,wait]=S(false)
@@ -116,7 +163,7 @@ function Pin({setup,cancel,unlock}){
  if(setup){const {done,...data}=sample(new Date());plan={...data,photos:[]}
  if(!f.get('demo'))Object.assign(plan,{events:[],lists:[]})}
  try{
- const {data,error}=await client.rpc('family_unlock',{code,initial_plan:plan})
+ const {data,error}=await rpc('family_unlock',{code,initial_plan:plan})
  if(error)warn('Cannot reach the family account. Check your connection.')
  else if(data==='wait')warn('Too many attempts. Wait five minutes.')
  else if(!/^[a-f0-9]{64}$/.test(data))warn('Incorrect PIN. Please try again.')
@@ -136,13 +183,21 @@ function Shared({App}){
  const writing=R(false),room=R(false),expires=R(0),latest=R(-1)
  const setRow=data=>{if(data&&data.seq>=latest.current){latest.current=data.seq;update(data)}}
  async function read(){
- const {data,error}=await client.from('family_board').select('*').eq('id',1).single()
- if(error){status('Retrying');return false}
+ const {data,error}=embedded?await boardCall('read'):await client.from('family_board').select('*').eq('id',1).single()
+ if(error){if(embedded){token='';parent(false);update(null)}status('Retrying');return false}
  setRow(data);status(room.current?'Live':'Refresh mode');return true
  }
- function lock(){token='';expires.current=0;parent(false);prompt(false);client.rpc('family_lock').then(({error})=>{if(error)warn('Device locked locally. Server access expires within five minutes.')})}
+ function lock(){token='';expires.current=0;parent(false);prompt(false);rpc('family_lock').then(({error})=>{if(error)warn('Device locked locally. Server access expires within five minutes.')})}
  function unlock(){expires.current=Date.now()+295000;parent(true);prompt(false);read()}
  E(()=>{
+ if(embedded){
+ let live=true
+ const check=()=>{if(live&&!document.hidden&&!writing.current)void read()}
+ check()
+ const timer=setInterval(check,30000)
+ document.addEventListener('visibilitychange',check)
+ return()=>{live=false;clearInterval(timer);document.removeEventListener('visibilitychange',check)}
+ }
  const channel=client.channel('family-board').on('postgres_changes',{event:'UPDATE',schema:'public',table:'family_board'},msg=>msg.new.plan?setRow(msg.new):read()).subscribe(s=>{room.current=s==='SUBSCRIBED';read()})
  read()
  let i=setInterval(async()=>{
@@ -166,7 +221,7 @@ function Shared({App}){
  if(!changes.done&&!editing){prompt(true);return false}
  writing.current=true;setPending(true);warn('')
  try{
- const result=changes.done?await client.rpc('family_check',{...changes.done,unlock_token:token||null}):await client.rpc('family_save',{expected,changes,unlock_token:token})
+ const result=changes.done?await rpc('family_check',{...changes.done,unlock_token:token||null}):await rpc('family_save',{expected,changes,unlock_token:token})
  if(result.error)throw result.error
  if(!await read())warn('Saved. Waiting to refresh the screen.')
  return true
@@ -180,8 +235,9 @@ function Shared({App}){
  if(!row?.plan)return
  let active=true
  async function refresh(){
- const {data,error}=await client.from('calendar_cache').select('events')
- const slots=await client.from('calendar_private_entries').select('id,day,starts,ends')
+ const imported=embedded?await boardCall('imports'):null
+ const {data,error}=embedded?{data:imported.data?.sources.map(events=>({events})),error:imported.error}:await client.from('calendar_cache').select('events')
+ const slots=embedded?{data:imported.data?.busy,error:imported.error}:await client.from('calendar_private_entries').select('id,day,starts,ends')
  if(!active)return
  if(error||slots.error)warn('Some calendars could not refresh. Check your connection.')
  if(!error)cacheEvents([...data.flatMap(c=>c.events),...(slots.data||[]).map(x=>({
@@ -191,14 +247,14 @@ function Shared({App}){
  refresh();window.addEventListener('online',refresh)
  return()=>{active=false;window.removeEventListener('online',refresh)}
  },[row?.imports_seq,row?.plan!=null])
- if(!row)return frame(online==='Retrying'?<><h2>Calendar unavailable</h2><p>Check the internet connection, database setup and family login.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>Sign out</button></>:<p>Loading shared calendar…</p>)
+ if(!row)return frame(online==='Retrying'?<><h2>Calendar unavailable</h2><p>Refresh your dashboard and try again.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>{embedded?'Close':'Sign out'}</button>{embedded&&<a href="https://calendar.myfamilystar.com/" target="_blank" rel="noopener noreferrer">Use separate calendar login</a>}</>:<p>Loading shared calendar…</p>)
  if(!row.plan)return frame(<Pin setup unlock={unlock}/>)
  const control=<button className="borderbtn gatebtn" onClick={editing?lock:()=>prompt(true)} aria-label={editing?'Lock now':'Parent unlock'}>{editing?<LockKeyholeOpen size={19}/>:<LockKeyhole size={19}/>}<span>{editing?'Lock now':'Parent'}</span></button>
- return <><App external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={()=>prompt(true)} signOut={signOut} connection={pending?'Saving…':online}/>
+ return <><App embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={()=>prompt(true)} signOut={signOut} connection={pending?'Saving…':online}/>
  {error&&<button className="toast" style={{zIndex:22}} onClick={()=>warn('')}>{error} ×</button>}
  {ask&&<div className="gate popup"><section><Pin cancel={()=>prompt(false)} unlock={unlock}/></section></div>}</>
 }
-export const bucket=()=>client.storage.from('family-photos')
+export const bucket=()=>embedded?boardBucket:client.storage.from('family-photos')
 export function usePictures(names){
  const [photos,show]=S([]),cache=R(new Map())
  E(()=>()=>{for(const v of cache.current.values())URL.revokeObjectURL(v);cache.current.clear()},[])
