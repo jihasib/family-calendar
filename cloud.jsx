@@ -30,7 +30,8 @@ export function Cloud({App}){
  }}><h2>Family calendar</h2><p>Sign in with your family account.</p>
  <label>Email<input name="email" type="email" autoComplete="username" required/></label>
  <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
- {error&&<p role="alert">{error}</p>}<button className="solid" disabled={busy}>{busy?'Signing in…':'Sign in'}</button></form>)
+ {error&&<p role="alert">{error}</p>}<button className="solid" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
+ <p><a href="https://www.myfamilystar.com/privacy">Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
 }
 async function signOut(){
  token='';await client.rpc('family_lock');await client.auth.signOut({scope:'local'})
