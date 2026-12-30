@@ -178,7 +178,19 @@ function Pin({setup,cancel,unlock}){
  <button className="solid" disabled={busy}>{busy?'Checking…':setup?'Create calendar':'Unlock'}</button>
  <button className="link" type="button" disabled={busy} onClick={setup?signOut:cancel}>{setup?'Sign out':'Cancel'}</button></form>
 }
+function PinDialog({cancel,unlock}){
+ const ref=R()
+ E(()=>{const d=ref.current;d.showModal();return()=>d.close()},[])
+ return <dialog aria-label="Parent PIN" ref={ref} onCancel={cancel}><section><Pin cancel={cancel} unlock={unlock}/></section></dialog>
+}
 function Shared({App}){
+ const resolver=R(null)
+ function askPin(){
+   if(token&&Date.now()<expires.current)return Promise.resolve(true)
+   return new Promise(resolve=>{resolver.current=resolve;prompt(true)})
+ }
+ function finish(ok){resolver.current?.(ok);resolver.current=null;prompt(false)}
+
  const [external,cacheEvents]=S([]),[row,update]=S(),[online,status]=S('Connecting'),[error,warn]=S(''),[editing,parent]=S(false),[ask,prompt]=S(false),[pending,setPending]=S(false)
  const writing=R(false),room=R(false),expires=R(0),latest=R(-1)
  const setRow=data=>{if(data&&data.seq>=latest.current){latest.current=data.seq;update(data)}}
@@ -218,7 +230,8 @@ function Shared({App}){
  return()=>{clearInterval(t);document.removeEventListener('visibilitychange',check)}},[editing])
  async function write(changes,expected=row.revision){
  if(writing.current){warn('A save is in progress. Try again shortly.');return false}
- if(!changes.done&&!editing){prompt(true);return false}
+ const addition=['addEvent','addPerson','addList','addItem'].some(k=>Object.prototype.hasOwnProperty.call(changes,k))
+ if(!changes.done&&!addition&&!await askPin())return false
  writing.current=true;setPending(true);warn('')
  try{
  const result=changes.done?await rpc('family_check',{...changes.done,unlock_token:token||null}):await rpc('family_save',{expected,changes,unlock_token:token})
@@ -250,9 +263,9 @@ function Shared({App}){
  if(!row)return frame(online==='Retrying'?<><h2>Calendar unavailable</h2><p>Refresh your dashboard and try again.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>{embedded?'Close':'Sign out'}</button>{embedded&&<a href="https://calendar.myfamilystar.com/" target="_blank" rel="noopener noreferrer">Use separate calendar login</a>}</>:<p>Loading shared calendar…</p>)
  if(!row.plan)return frame(<Pin setup unlock={unlock}/>)
  const control=<button className="borderbtn gatebtn" onClick={editing?lock:()=>prompt(true)} aria-label={editing?'Lock now':'Parent unlock'}>{editing?<LockKeyholeOpen size={19}/>:<LockKeyhole size={19}/>}<span>{editing?'Lock now':'Parent'}</span></button>
- return <><App embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={()=>prompt(true)} signOut={signOut} connection={pending?'Saving…':online}/>
+ return <><App embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={askPin} editError={error} signOut={signOut} connection={pending?'Saving…':online}/>
  {error&&<button className="toast" style={{zIndex:22}} onClick={()=>warn('')}>{error} ×</button>}
- {ask&&<div className="gate popup"><section><Pin cancel={()=>prompt(false)} unlock={unlock}/></section></div>}</>
+ {ask&&<PinDialog cancel={()=>finish(false)} unlock={()=>{unlock();finish(true)}}/>}</>
 }
 export const bucket=()=>embedded?boardBucket:client.storage.from('family-photos')
 export function usePictures(names){

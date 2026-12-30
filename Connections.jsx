@@ -25,13 +25,13 @@ export function Connections({db,tools}){
  <p>Google every 15 minutes · Public feeds hourly</p>
  {data.last&&<p>Last check {new Date(data.last).toLocaleString()}</p>}
  <button className="link mx-auto" onClick={()=>apply(data.active?'stop':'start')}>{data.active?'Pause sync and emails':'Start automatic sync'}</button></div>
- {data.sources.map(s=><section className="source" key={s.id}><b>{s.label} · {db.names[s.person]}</b>
+ {data.sources.map(s=><section className="source" key={s.id}><b>{s.label} · {db.names[s.person]||'Unassigned'}</b>
  <p>{s.problem||(s.synced?'Updated '+new Date(s.synced).toLocaleString():'Waiting for first sync')}</p>
  <div className="flex gap-5"><button className="link" onClick={()=>apply('refresh',{id:s.id})}>Refresh</button><button className="link" onClick={()=>{if(confirm('Remove this connection and its imported events?'))apply('remove',{id:s.id})}}>Disconnect</button></div></section>)}
  <form className="stack" onSubmit={e=>{e.preventDefault();const f=new FormData(e.target);apply(kind,{person:+f.get('person'),reminder:+f.get('reminder'),label:f.get('label'),url:f.get('url')?.trim().replace(/^webcal:/i,'https:')});}}>
  <div className="seg">{['google','ics'].map(k=><button key={k} type="button" className={kind===k?'on':''} onClick={()=>type(k)}>{k==='ics'?'School & sports':'Google'}</button>)}</div>
  <label>Calendar name<input required maxLength="80" name="label" placeholder={kind==='google'?'Mom’s calendar':'School or YMCA'}/></label>
- <div className="pair"><label>Assign to<select name="person">{db.names.map((n,i)=><option key={i} value={i}>{n}</option>)}</select></label>
+ <div className="pair"><label>Assign to<select name="person">{db.names.map((n,i)=>n&&<option key={i} value={i}>{n}</option>)}</select></label>
  <label>Reminder<select name="reminder"><option value="0">None</option><option value="15">15 min</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label></div>
  {kind==='ics'?<label>Public .ics link from your school, college or gym<input required type="url" name="url" placeholder="https://…/calendar.ics"/></label>:<p>{data.google?'Connect each consenting adult’s primary calendar separately. Event titles, times and locations will be visible to everyone on your board.':'Google requires the client ID and secret in Vercel.'}</p>}
  <p>Read-only · 30 days back and one year ahead. All-day events appear at 8 AM Pacific.</p>

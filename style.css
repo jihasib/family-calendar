@@ -215,3 +215,22 @@ select{appearance:none;padding-right:1.65rem;background:white url("data:image/sv
 .app .pbusy{background:#e6ecf4;color:#334155;border-left:4px solid #64748b}
 .stack .invite{width:100%;padding:12px;border:1px solid #cbd5e1;border-radius:14px;min-height:112px;font:inherit}
 .stack .appointment{overflow-wrap:anywhere;text-align:left;display:grid;gap:5px;padding:14px;border:1px solid #dbe4f0;border-radius:16px;background:#f6f9ff}
+
+.toolbar{flex-wrap:wrap}
+.filters{grid-template-columns:repeat(auto-fit,minmax(min(140px,100%),1fr))}
+.filters button.people-btn{background:white;color:var(--blue);border:1px solid #bbcfee;justify-content:center;font-weight:800}
+.stack .row input{min-width:0;flex:1;width:0}
+.member-form{gap:.45rem}
+.member-form .square,.listgrid .square{flex:none}
+.boards h3,.listgrid h3,.listgrid .task{overflow-wrap:anywhere}.listgrid input{min-width:0}
+@media(min-width:700px){
+.boards{grid-template-columns:repeat(auto-fit,minmax(min(220px,100%),1fr))}
+.month button{min-height:clamp(5.4rem,12vh,9rem);min-width:0}
+.month button:hover,.month button:focus-visible{background:#eff6ff}
+}
+@media(max-width:699px){
+.filters{grid-template-columns:repeat(auto-fit,minmax(72px,1fr))}
+.member-form .borderbtn{padding-inline:.55rem}
+.month>b{padding:.6rem 0}
+}
+@media(max-width:400px){.member-form .face{display:none}}

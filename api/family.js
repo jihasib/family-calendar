@@ -171,7 +171,7 @@ export default async function handler(req,res){
  return res.json({ok:true})
  }
  if(!/^[0-9a-f]{64}$/i.test(env.CALENDAR_KEY))return fail(503,'Configure the 64-character CALENDAR_KEY.')
- if(!['ics','google'].includes(action)||!Number.isInteger(person)||person<0||person>4||![0,15,60,1440].includes(reminder)||typeof label!=='string'||!label.trim()||label.length>80)return fail(400,'Choose a calendar name and person.')
+ if(!['ics','google'].includes(action)||!Number.isInteger(person)||person<0||person>255||![0,15,60,1440].includes(reminder)||typeof label!=='string'||!label.trim()||label.length>80)return fail(400,'Choose a calendar name and person.')
  if((await sources()).length>=12)return fail(400,'Remove a connection first. Maximum 12.')
  const props={label:label.trim(),person,reminder}
  if(action==='ics'){
