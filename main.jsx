@@ -25,14 +25,17 @@ function Weather(){
  return <><button className="weather" onClick={()=>show(true)} aria-label="Salem weather"><I strokeWidth={1.8}/><span>{Math.round(data?.temperature_2m??47)}°F<small>Salem, OR{!data?' · Demo':''}</small></span></button>
  {info&&<Modal title="Salem, Oregon" close={()=>show(false)}><p>{data?'Current temperature from Open-Meteo. Updated every 30 minutes.':'Sample weather shown. Live weather is temporarily unavailable.'}</p><a href="https://open-meteo.com/" target="_blank" rel="noopener noreferrer">Open-Meteo</a></Modal>}</>
 }
-function Schedule({days,events,now,open,go,mode}){
+function ErrandDot({count}){
+ return count>0?<sup style={{color:'#7951bf',fontSize:'0.75rem',lineHeight:1,display:'inline-block'}} title={count+' errands'} aria-label={count+' errands'}>●</sup>:null
+}
+function Schedule({days,events,now,open,go,mode,errands}){
  const groups=days.map(d=>events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)))
  const all=groups.flat(),from=Math.min(8,...all.map(e=>Math.floor(hr(e.start)))),end=Math.max(20,...all.map(e=>Math.ceil(hr(e.end))))
  const cols={gridTemplateColumns:'var(--rail) repeat('+days.length+',minmax(0,1fr))'}
  const pct=h=>100*(h-from)/(end-from)+'%'
  let current=now.getHours()+now.getMinutes()/60
  return <div className="schedule" style={{'--rows':end-from}}>
- <div className="grid dates" style={cols}><div className="flex items-center justify-center"><Clock size={18}/></div>{days.map(d=><button key={key(d)} onClick={()=>go(d)} className={key(d)===key(now)?'current':''}>{fmt(d,{weekday:mode==='Day'?'long':'short'})} <b>{d.getDate()}</b></button>)}</div>
+ <div className="grid dates" style={cols}><div className="flex items-center justify-center"><Clock size={18}/></div>{days.map(d=><button key={key(d)} onClick={()=>go(d)} className={key(d)===key(now)?'current':''}>{fmt(d,{weekday:mode==='Day'?'long':'short'})} <b>{d.getDate()}</b><ErrandDot count={errands[key(d)]}/></button>)}</div>
  <div className="grid hours" style={cols}><div className="relative">{Array.from({length:end-from},(_,i)=><span key={i} style={{top:pct(i+from)}}>{clock(i+from)}</span>)}</div>
  {groups.map((arr,i)=>{
  let lanes=[],batches=[]
@@ -47,11 +50,11 @@ function Schedule({days,events,now,open,go,mode}){
  <strong>{e.title}</strong><small>{clock(a).replace(a<12&&b<12?' AM':a>=12?' PM':'_','')} – {clock(b)}</small><span className="symbol">{e.icon}</span>{mode==='Day'&&e.location&&<small>{e.location}</small>}</button>))}
  {active&&current>=from&&current<end&&<div className="line" style={{top:pct(current)}}/>}</div>})}</div></div>
 }
-function Month({focus,events,go,now}){
+function Month({focus,events,go,now,errands}){
  let start=week(new Date(focus.getFullYear(),focus.getMonth(),1))
  return <div className="month">{dayList(start,7).map(d=><b key={key(d)}>{fmt(d,{weekday:'short'})}</b>)}{dayList(start,42).map(d=>{
  let es=events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start))
- return <button key={key(d)} className={(d.getMonth()===focus.getMonth()?'':'dim ')+(key(d)===key(now)?'current':'')} onClick={()=>go(d)}><b>{d.getDate()}</b><div>{es.slice(0,3).map(e=><span key={e.id} className={'p'+e.p}>{e.title}</span>)}{es.length>3&&<small>+{es.length-3}</small>}</div></button>})}</div>
+ return <button key={key(d)} className={(d.getMonth()===focus.getMonth()?'':'dim ')+(key(d)===key(now)?'current':'')} onClick={()=>go(d)}><b>{d.getDate()}</b><ErrandDot count={errands[key(d)]}/><div>{es.slice(0,3).map(e=><span key={e.id} className={'p'+e.p}>{e.title}</span>)}{es.length>3&&<small>+{es.length-3}</small>}</div></button>})}</div>
 }
 function Chores({db,change,events,people,focus,open}){
  return <div className="boards" style={{'--people':people.length}}>{people.map(i=>{
@@ -162,6 +165,17 @@ function PhotoSettings({photos,start,db,change}){
 }
 function App({embedded,external,db,change:write,revision,control,editing,askPin,signOut,connection}){
  const [now,tick]=S(today),[focus,day]=S(today),[width,resizeWindow]=S(innerWidth),[view,choose]=S(innerWidth<700?'Day':'Week'),[hidden,filter]=S([]),[modal,setModal]=S(''),[draft,edit]=S({}),[idle,sleep]=S(false),[slide,next]=S(0),[kiosk,full]=S(false),[toast,notify]=S(''),[alert,remind]=S(''),last=R(Date.now()),previousDate=R(key(now)),sent=R(new Set())
+ const [errands,setErrands]=S({})
+ E(()=>{
+   if(!embedded)return
+   const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
+   function receive(e){
+     if(e.source===window.parent&&origins.includes(e.origin)&&e.data?.type==='errand-counts')setErrands(e.data.counts||{})
+   }
+   window.addEventListener('message',receive)
+   for(const origin of origins)window.parent.postMessage({type:'calendar-day',day:key(focus)},origin)
+   return()=>window.removeEventListener('message',receive)
+ },[embedded,key(focus)])
  E(()=>{const result=new URLSearchParams(location.search).get('google')
  const requested=new URLSearchParams(location.search).get('day')
  if(requested&&/^\d{4}-\d{2}-\d{2}$/.test(requested)&&key(date(requested))===requested)go(date(requested))
@@ -228,7 +242,8 @@ function App({embedded,external,db,change:write,revision,control,editing,askPin,
  {view==='Routines'&&<b className="ml-auto">{fmt(focus,{weekday:'short',month:'short',day:'numeric'})}</b>}
  {calendar&&<div className="seg modes">{views.map(t=><button key={t} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>}</div>
  {view!=='Lists'&&<div className="filters">{db.names.map((name,i)=><button key={i} aria-pressed={!hidden.includes(i)} className={'p'+i} onClick={()=>toggle(i)}>{face(i)}<b>{name}</b><span>{!hidden.includes(i)&&<Check size={14} strokeWidth={3.4}/>}</span></button>)}</div>}
- {view==='Lists'?<fieldset disabled={!editing}>{!editing&&<p className="mb-3">Unlock Parent to edit lists.</p>}<Lists db={db} change={change}/></fieldset>:!people.length?<button className="borderbtn mx-auto" onClick={()=>filter([])}>Show everyone</button>:view==='Month'?<Month {...{events,focus,go,now}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(week(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}</button>{events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)).map(e=><button className={'p'+e.p} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now}} mode={view}/>}
+ {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded)window.parent.postMessage('calendar-errands','*');else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>Family errands</button>}
+ {view==='Lists'?<fieldset disabled={!editing}>{!editing&&<p className="mb-3">Unlock Parent to edit lists.</p>}<Lists db={db} change={change}/></fieldset>:!people.length?<button className="borderbtn mx-auto" onClick={()=>filter([])}>Show everyone</button>:view==='Month'?<Month {...{events,focus,go,now,errands}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(week(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)).map(e=><button className={'p'+e.p} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
  </div></main>
  {modal&&(editing||modal==='Details')&&<Modal key={modal} title={modal==='Sync'?'Calendar sync':modal==='Photos'?'Family photos':modal} close={close}>
  {modal==='Parent agenda'?<Agenda edit={review} create={()=>review()}/>:modal==='Import notice'?<Invitation review={review}/>:modal==='Settings'?<form className="stack" onSubmit={e=>{e.preventDefault();let f=new FormData(e.target);change({name:f.get('family').trim()||db.name,names:db.names.map((n,i)=>f.get('m'+i).trim()||n)});close()}}>
