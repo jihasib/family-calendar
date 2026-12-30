@@ -5,6 +5,8 @@ import {seal,unseal,feedText,parseIcs,googleToken,googleEvents,scan,due,json,has
 const env=process.env
 const options={auth:{autoRefreshToken:false,persistSession:false}}
 const db=()=>createClient(project,env.SUPABASE_SECRET_KEY,options)
+const original='https://family-calendar-seven-iota.vercel.app'
+const custom='https://calendar.myfamilystar.com'
 const production=()=>env.APP_URL||('https://'+env.VERCEL_PROJECT_PRODUCTION_URL)
 const redirect=()=>production()+'/api/family'
 const stamp=()=>new Date().toISOString()
@@ -76,7 +78,12 @@ export default async function handler(req,res){
  res.setHeader('Cache-Control','private, no-store')
  res.setHeader('Referrer-Policy','no-referrer')
  const fail=(n,message)=>res.status(n).json({error:message})
- if(!env.SUPABASE_SECRET_KEY||!/^https:\/\/[a-z0-9-]+\.vercel\.app$/.test(production())||req.headers.host!==new URL(production()).host)return fail(503,'Use the production Vercel link and check server settings.')
+ const host='https://'+req.headers.host
+ const scheduled=req.method==='POST'&&req.body?.action==='tick'
+ // Keep the current scheduler working through the domain transition.
+ if(!env.SUPABASE_SECRET_KEY||![original,custom].includes(production())||
+   (host!==production()&&!(scheduled&&host===original)))
+   return fail(503,'Use the production calendar link and check server settings.')
  if(req.method==='GET'){try{return await callback(req,res)}catch{return res.redirect(303,'/?google=failed')}}
  if(req.method!=='POST'||!req.headers['content-type']?.includes('application/json'))return fail(405,'Invalid request.')
  const {action,label,person,reminder,id,url,photo}=req.body||{}
