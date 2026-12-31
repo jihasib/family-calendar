@@ -1,0 +1,141 @@
+.app .modes button{width:auto;min-width:fit-content;min-height:44px;white-space:nowrap;word-break:normal;overflow-wrap:normal;padding-inline:12px}
+.face.fallback{display:inline-grid;place-items:center;position:relative;border-radius:50%;font-size:14px;background:#eef3fc;flex:none;width:32px;height:32px;color:#203758}
+.fallback img{position:absolute;inset:0;width:100%;height:100%;opacity:0}
+.face.loaded{font-size:0}.loaded img{opacity:1}
+.health{position:relative;z-index:14}
+.health summary{display:grid;place-items:center;width:44px;height:44px;cursor:pointer;list-style:none}
+.health i{background:#9a5800;width:10px;height:10px;border-radius:50%;box-shadow:0 0 0 4px #fff4e4}
+.health i[data-good=true]{background:#18795a;box-shadow:0 0 0 4px #e5f8f1}
+.health>div{position:absolute;right:0;top:100%;width:204px;display:grid;gap:10px;padding:16px;background:white;border-radius:18px;box-shadow:0 8px 32px #1829432b}
+.cal-skeleton{display:grid;grid-template-columns:repeat(7,1fr);gap:6px;margin:3%;height:86dvh}
+.cal-skeleton div{grid-column:1/-1;width:55%;height:44px}
+.cal-skeleton>*{background:#f0f4fa;border-radius:12px}
+@media(prefers-reduced-motion:no-preference){.cal-skeleton{animation:pulseCal 1.3s ease-in-out infinite alternate}@keyframes pulseCal{to{opacity:.5}}}
+.whole button,.slot-events button[data-day=true]{background:var(--p,#e2edff);color:#182943;width:100%;min-height:44px;border-radius:9px;overflow:hidden;text-overflow:ellipsis}
+.app h1,.app h2,dialog h2{font-weight:600;letter-spacing:-.02em}
+.app nav button,.left-panel button{font-size:max(14px,.86rem);font-weight:500}
+button:disabled,.app button:disabled,dialog button:disabled,.solid:disabled{background:#e2e8f0!important;color:#475569!important;opacity:1!important;cursor:not-allowed;border-color:#e2e8f0}
+.calendar-head{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;min-height:78px;padding-inline:14px}
+.calendar-head h1{font-size:clamp(18px,1.55vw,30px);margin-right:auto;line-height:1.2}
+.calendar-head .arrows{gap:0}
+.calendar-head button,.app nav button,.left-panel button,.listgrid button,.boards button,.slot button,dialog button{min-width:44px;min-height:44px}
+.family-menu{position:relative;z-index:16}
+.family-menu summary{display:flex;align-items:center;min-height:44px;cursor:pointer;font-weight:600;gap:4px;max-width:10rem;overflow-wrap:anywhere}
+.family-menu>div{position:absolute;left:0;top:100%;width:205px;padding:10px;border-radius:15px;background:white;box-shadow:0 8px 34px #18294326;display:grid;gap:4px}
+.family-menu button{justify-content:start;padding-inline:10px}
+.family-menu button:hover,.day-label:hover{background:#f4f7fb}
+.app .modes{display:flex;width:fit-content;max-width:100%;margin:0 0 12px auto}
+.app .planner .slot{min-height:0;height:max(100px,calc((100dvh - 220px)/var(--weeks)));overflow:hidden}
+.slot .slot-events{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px}
+.slot .slot-events button{display:block;width:100%;white-space:nowrap;text-overflow:ellipsis;min-height:0;flex:1 1 0;max-height:44px;line-height:1.15;font-size:14px;padding:1px 4px;color:#182943}
+.slot .slot-events button[data-day=true],.whole button{background:var(--bg);font-weight:600}
+.app .slot-date{min-height:32px;height:32px}
+.app .person{color:#182943;background:white;border:1px solid var(--rule)}
+.filters button[aria-pressed]{background:white;color:#182943}
+.list-top{display:flex;align-items:center;flex-wrap:wrap;gap:14px;margin-bottom:18px}
+.listgrid h3{flex-wrap:wrap}
+.day-label{min-height:44px;font-weight:600;color:#1d52ac}
+.upcoming{max-width:900px;margin:0 auto}
+.upcoming section{margin-bottom:14px}
+.chronology{display:grid;gap:6px}
+.chronology p{padding:8px 10px;color:#52647a}
+.chronology button{display:grid;grid-template-columns:6rem 1fr;align-items:start;text-align:left;border-radius:13px;gap:8px;min-height:52px;background:var(--bg,#f1f5f9);color:#182943;padding:14px;font-weight:500;overflow-wrap:anywhere}
+.chronology small{display:block;font-weight:400;font-size:14px;margin-top:4px}
+.chronology time{font-size:14px;line-height:1.55}
+.skip-cal{position:fixed;top:-200px;left:10px;background:white;color:#124b9f;padding:14px;z-index:100}
+.skip-cal:focus{top:8px}
+.app :focus-visible{outline:3px solid #18489a;outline-offset:-3px}
+@media(min-width:1024px) and (max-width:1350px){
+ .calendar-head .actions{gap:4px}
+ .calendar-head .actions button span,.calendar-head .weather small{display:none}
+ .calendar-head .actions button{padding:6px;min-width:44px}
+}
+@media(max-width:1023px){
+ .drawer dialog[open]{inset:0 auto 0 0;margin:0;height:100dvh;max-height:none;width:min(390px,100vw);border-radius:0 24px 24px 0;overflow:auto;padding:0;background:white}
+ .drawer dialog>section{padding:calc(14px + env(safe-area-inset-top)) 14px calc(24px + env(safe-area-inset-bottom))}
+ .drawer-grid{display:grid;grid-template-columns:1fr 1fr;gap:6px;margin:12px 0}
+ .drawer-grid button{background:#f4f7fb;color:#182943;border-radius:15px;min-height:48px;font-size:15px}
+ .drawer-grid [aria-current]{background:#e3efff;color:#194a99}
+ .drawer .mini,.drawer .left-panel{display:block}
+ .drawer .mini section{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+ .drawer .mini section button{height:44px;width:100%;padding:0}
+ .drawer .filters{display:grid;grid-template-columns:1fr}
+ .drawer .filters button{display:flex;justify-content:flex-start;gap:10px}
+ .drawer .filters button span:last-child{margin-left:auto}
+ .calendar-head .actions button span,.calendar-head .weather small{display:none}
+ .calendar-head .actions{flex-wrap:nowrap;gap:3px}
+ .calendar-head .actions button{padding:4px}
+ .app .calendar-head .family-menu{display:none}
+ .app .content{padding-bottom:24px}
+}
+@media(max-width:767px){
+ html,body,#root,.app{min-height:100dvh;max-width:100%;overflow-x:clip}
+ body{font-size:16px;--rail:55px}
+ .app main{width:100%;display:block}
+ .app header.calendar-head{display:flex;position:sticky;top:0;z-index:12;gap:0;padding:calc(6px + env(safe-area-inset-top)) 6px 6px;background:#fff;min-height:60px}
+ .calendar-head h1{order:1;font-size:18px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+ .calendar-head .health{order:2}
+ .calendar-head .health>div{right:-54px}
+ .app header.calendar-head .today{order:3;display:flex;padding:0 12px;min-height:44px}
+ .app header.calendar-head .arrows{display:none}
+ .app header.calendar-head .mobile-add{position:fixed;inset:auto 18px calc(18px + env(safe-area-inset-bottom)) auto;display:grid;place-items:center;border-radius:20px;padding:0;width:58px;height:58px;box-shadow:0 6px 18px #193f8938}
+ .app main .content{padding:8px 10px calc(96px + env(safe-area-inset-bottom))}
+ .app .modes{width:100%;gap:2px}
+ .app .modes button{flex:1;padding:0 5px;font-size:15px}
+ .app .planner .slot{height:clamp(58px,10dvh,100px);padding:0}
+ .app .planner .slot-date{width:100%;height:100%;min-height:44px;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:6px}
+ .planner .slot-events,.planner .slot-create{display:none!important}
+ .planner .slot-date .dots{display:flex;gap:3px}
+ .dots i{width:6px;height:6px;background:var(--accent,#326ad2);border-radius:50%}
+ .app .boards,.app .listgrid{display:grid;grid-template-columns:minmax(0,1fr);gap:12px;overflow:visible}
+ .app .person{width:100%;min-width:0}
+ .date-caption{font-size:18px;text-align:center;margin-bottom:12px}
+ .app .chronology button{grid-template-columns:74px minmax(0,1fr);padding:14px 12px}
+ .app .chronology span{overflow-wrap:break-word;min-width:0}
+ :is(input,textarea,select){font-size:16px!important;min-height:46px;min-width:0;max-width:100%}
+ button,.link,.borderbtn,.square,summary{min-width:44px;min-height:44px}
+ small,label,.app small,dialog label{font-size:max(14px,.9rem)}
+ .solid{min-height:48px}
+ dialog[open]{inset:auto 0 0;margin:0;width:100%;max-width:none;max-height:calc(96dvh - env(safe-area-inset-top));border-radius:24px 24px 0 0;overflow:auto;overscroll-behavior:contain}
+ dialog>section{padding:12px 16px calc(18px + env(safe-area-inset-bottom))}
+ dialog>section:before{display:block;content:"";width:44px;height:5px;background:#c5cede;border-radius:8px;margin:0 auto 12px}
+ .drawer dialog>section:before{display:none}
+ dialog form.stack>:last-child:is(.solid,.flex){position:sticky;bottom:0;z-index:3}
+ dialog form.stack>.flex:last-child{background:white;padding-block:6px}
+ .gate{min-height:100dvh;padding:calc(12px + env(safe-area-inset-top)) 12px calc(16px + env(safe-area-inset-bottom))}
+ .cal-skeleton{grid-template-columns:1fr;overflow:hidden;grid-auto-rows:70px}
+}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes riseCal{from{transform:translateY(50px);opacity:.7}}
+ @keyframes drawerCal{from{transform:translateX(-100%)}}
+ @media(max-width:767px){dialog[open]{animation:riseCal .18s ease-out}}
+ .drawer dialog[open]{animation:drawerCal .2s ease-out}
+}
+.calendar-head h1 .pick-date{padding:0;display:flex;align-items:center;font-size:inherit;gap:2px}
+dialog .mini{display:block}
+dialog .mini section{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
+dialog .mini section button{width:100%;padding:0}
+.app .planner .slot-events button{white-space:nowrap;overflow:hidden;overflow-wrap:normal;padding:0 3px;min-block-size:44px;max-width:100%}
+.app .planner .slot{padding:2px}
+@media(min-width:768px){
+ .app .planner .slot-date{height:44px}
+ .app .planner .slot{min-height:100px}
+ .app .slot-events .overflow-link{font-size:14px;color:#1b4f9a}
+ .app .calendar-head .actions{flex-wrap:nowrap}
+}
+@media(max-width:1023px){
+ .app .drawer .people-head{display:flex;flex-wrap:wrap;gap:8px}
+ .drawer .left-panel .filters button{display:flex;width:100%;min-height:48px}
+}
+@media(max-width:767px){
+ .app .planner .slot{min-height:54px}
+ .app .planner .slot .slot-events{display:none}
+ .app .planner .slot .slot-date{min-inline-size:0;min-width:0;padding:0}
+ .app .planner .slot{padding:0}
+ .app .planner .slot .slot-date .dots{display:flex}
+ .app .calendar-head .health>div{right:-60px}
+ .drawer dialog[open]{inset:0 auto 0 0}
+ dialog .pair{grid-template-columns:repeat(2,minmax(0,1fr))}
+ dialog .stack :is(input:not([type=hidden]),select){width:100%;min-width:0}
+ .app .planner{grid-template-columns:repeat(7,minmax(0,1fr))}
+}

@@ -34,7 +34,7 @@ export function Connections({db,tools}){
  <div className="pair"><label>Assign to<select name="person">{db.names.map((n,i)=>n&&<option key={i} value={i}>{n}</option>)}</select></label>
  <label>Reminder<select name="reminder"><option value="0">None</option><option value="15">15 min</option><option value="60">1 hour</option><option value="1440">1 day</option></select></label></div>
  {kind==='ics'?<label>Public .ics link from your school, college or gym<input required type="url" name="url" placeholder="https://…/calendar.ics"/></label>:<p>{data.google?'Connect each consenting adult’s primary calendar separately. Event titles, times and locations will be visible to everyone on your board.':'Google requires the client ID and secret in Vercel.'}</p>}
- <p>Read-only · 30 days back and one year ahead. All-day events appear at 8 AM Pacific.</p>
+ <p>Read-only · 30 days back and one year ahead. All-day events appear above timed events.</p>
  <button className="solid" disabled={kind==='google'&&!data.google}>{kind==='google'?'Connect Google account':'Add public feed'}</button></form>
  <p><a href="https://www.myfamilystar.com/privacy#google" target="_blank" rel="noopener noreferrer">How Google Calendar data is used and deleted</a></p>
  <h3>Email reminders</h3><p>{data.mailReady?'Send event titles and times to '+data.account+' via Resend. Automatic sync must be on.':'Set the Resend key and a verified sender in Vercel.'}</p>

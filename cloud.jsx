@@ -63,6 +63,7 @@ window.addEventListener('hashchange',()=>{if(isRecovery())location.reload()})
 if(!embedded&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&pk?.startsWith('sb_publishable_')){
  client=createClient(url,pk,{auth:recovering?{detectSessionInUrl:true,flowType:'implicit',persistSession:false,autoRefreshToken:false,storageKey:'calendar-recovery'}:{detectSessionInUrl:false,flowType:'implicit'}})
 }
+const loading=<div className="cal-skeleton" role="status" aria-label="Loading calendar"><div/>{Array.from({length:35},(_,i)=><i key={i}/>)}</div>
 const frame=children=><div className="gate"><section className="stack"><img width="54" alt="" src="/icon.svg"/>{children}</section></div>
 function Recovery(){
  const [account,setAccount]=S(''),[status,setStatus]=S('loading'),[msg,warn]=S('')
@@ -137,7 +138,7 @@ export function Cloud({App}){
  if(!client)return frame(<><h2>Connect your calendar</h2><p>Add your Supabase project URL and publishable key in Vercel, then redeploy. See the setup guide.</p></>)
  if(recovering)return <Recovery/>
  if(forgot)return <Forgot email={address.current} back={()=>{history.replaceState(null,'',location.pathname);setForgot(false)}}/>
- if(user===undefined)return frame(<p>Opening your calendar…</p>)
+ if(user===undefined)return loading
  if(user)return <Shared App={App} key={user}/>
  return frame(<form className="stack" onSubmit={async e=>{
  e.preventDefault();wait(true);warn('')
@@ -187,6 +188,8 @@ function PinDialog({cancel,unlock}){
  return <dialog aria-label="Parent PIN" ref={ref} onCancel={cancel}><section><Pin cancel={cancel} unlock={unlock}/></section></dialog>
 }
 function Shared({App}){
+ const [failures,count]=S(0)
+ const failed=()=>{count(n=>n+1);status(navigator.onLine?'Retrying':'Offline')}
  const resolver=R(null)
  function askPin(){
    if(token&&Date.now()<expires.current)return Promise.resolve(true)
@@ -199,7 +202,8 @@ function Shared({App}){
  const setRow=data=>{if(data&&data.seq>=latest.current){latest.current=data.seq;update(data)}}
  async function read(){
  const {data,error}=embedded?await boardCall('read'):await client.from('family_board').select('*').eq('id',1).single()
- if(error){if(embedded){token='';parent(false);update(null)}status('Retrying');return false}
+ if(error||!data){if(embedded){token='';parent(false);update(null)}failed();return false}
+ count(0)
  setRow(data);status(room.current?'Live':'Refresh mode');return true
  }
  function lock(){token='';expires.current=0;parent(false);prompt(false);rpc('family_lock').then(({error})=>{if(error)warn('Device locked locally. Server access expires within five minutes.')})}
@@ -218,9 +222,9 @@ function Shared({App}){
  let i=setInterval(async()=>{
  if(document.hidden)return
  const {data,error}=await client.from('family_board').select('seq').eq('id',1).single()
- if(error)status('Retrying')
+ if(error)failed()
  else if(data.seq>latest.current)read()
- else status(room.current?'Live':'Refresh mode')
+ else {count(0);status(room.current?'Live':'Refresh mode')}
  },30000)
  const visit=()=>{if(!document.hidden)read()}
  const offline=()=>status('Offline')
@@ -263,10 +267,11 @@ function Shared({App}){
  refresh();window.addEventListener('online',refresh)
  return()=>{active=false;window.removeEventListener('online',refresh)}
  },[row?.imports_seq,row?.plan!=null])
- if(!row)return frame(online==='Retrying'?<><h2>Calendar unavailable</h2><p>Refresh your dashboard and try again.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>{embedded?'Close':'Sign out'}</button>{embedded&&<a href="https://calendar.myfamilystar.com/" target="_blank" rel="noopener noreferrer">Use separate calendar login</a>}</>:<p>Loading shared calendar…</p>)
+ if(!row&&online!=='Retrying'&&online!=='Offline')return loading
+ if(!row)return frame((online==='Retrying'||online==='Offline')?<><h2>Calendar unavailable</h2><p>Refresh your dashboard and try again.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>{embedded?'Close':'Sign out'}</button>{embedded&&<a href="https://calendar.myfamilystar.com/" target="_blank" rel="noopener noreferrer">Use separate calendar login</a>}</>:<p>Loading shared calendar…</p>)
  if(!row.plan)return frame(<Pin setup unlock={unlock}/>)
  const control=<button className="borderbtn gatebtn" onClick={editing?lock:()=>prompt(true)} aria-label={editing?'Lock now':'Parent unlock'}>{editing?<LockKeyholeOpen size={19}/>:<LockKeyhole size={19}/>}<span>{editing?'Lock now':'Parent'}</span></button>
- return <><App embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={askPin} editError={error} signOut={signOut} connection={pending?'Saving…':online}/>
+ return <><App retry={read} failures={failures} embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={askPin} editError={error} signOut={signOut} connection={pending?'Saving…':online}/>
  {error&&<button className="toast" style={{zIndex:22}} onClick={()=>warn('')}>{error} ×</button>}
  {ask&&<PinDialog cancel={()=>finish(false)} unlock={()=>{unlock();finish(true)}}/>}</>
 }
