@@ -3,8 +3,7 @@ import {createClient} from '@supabase/supabase-js'
 import {sample} from './model'
 import {LockKeyhole,LockKeyholeOpen} from 'lucide-react'
 import {project as url,publishable as pk} from './project.js'
-const embedded=window!==window.parent&&new URLSearchParams(location.search).get('board')==='1'
-const hosts=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
+import {embedded,fromBoard,sendBoard} from './board-bridge.js'
 let current='',waiting=null
 function proof(){
  if(+current.split('.')[0]>Date.now()+10000)return Promise.resolve(current)
@@ -16,11 +15,11 @@ function proof(){
    current=value;resolve(value)
   }
   function receive(e){
-   if(e.source===parent&&hosts.includes(e.origin)&&e.data?.type==='calendar-proof')finish(e.data.proof)
+   if(fromBoard(e)&&e.data?.type==='calendar-proof')finish(e.data.proof)
   }
   const timeout=setTimeout(()=>finish(''),10000)
   window.addEventListener('message',receive)
-  parent.postMessage('calendar-request','*')
+  sendBoard('calendar-request')
  }).finally(()=>{waiting=null})
  return waiting
 }
@@ -144,6 +143,7 @@ export function Cloud({App}){
  e.preventDefault();wait(true);warn('')
  try{const data=new FormData(e.target),{error}=await client.auth.signInWithPassword({email:data.get('email').trim(),password:data.get('password')});if(error)warn('Could not sign in. Check your family email, password and connection.')}catch{warn('Could not connect.')}finally{wait(false)}
  }}><h2>Family calendar</h2>
+ <p>Use your Star Board account. Your calendar opens inside the board, with the same parent controls.</p>
  <a className="solid" style={{display:'grid',placeItems:'center',minHeight:48}} href="https://app.myfamilystar.com/open-calendar">Continue with My Family Star</a>
  <a className="link" lang="es" style={{minHeight:44,display:'grid',placeItems:'center'}} href="https://app.myfamilystar.com/open-calendar?lang=es">Entrar con My Family Star</a>
  <details open={!!error}><summary style={{cursor:'pointer',minHeight:44}}>Previous calendar sign-in</summary>
@@ -154,7 +154,7 @@ export function Cloud({App}){
  <p><a href="https://www.myfamilystar.com/privacy" >Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
 }
 async function signOut(){
- if(embedded){token='';parent.postMessage('calendar-close','*');return}
+ if(embedded){token='';sendBoard('calendar-close');return}
  token='';await rpc('family_lock');await client.auth.signOut({scope:'local'})
 }
 function Pin({setup,cancel,unlock}){

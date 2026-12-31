@@ -2,15 +2,16 @@ import {occurs} from './model.js'
 
 const prefix = /^all day\s*[·•:]\s*/i
 const clean = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
-export const isSlot = name => /^kid\s+(\d+)$/i.exec(name || '')
+export const isSlot = name => /^kid\s+(\d+)$/i.exec(clean(name))
+// Unnamed adult demo positions retain their original event indices. Allow the
+// parent to name them in Manage people, without inventing household members.
+export const demoAdult=(name,i)=> (i===0&&clean(name)==='dad')||(i===1&&clean(name)==='mom')
 // A removed calendar person leaves an empty index. Never reuse that index:
 // receipts, appointments and feed assignments may still refer to it.
 export function missingBoardSlot(names, profiles) {
   if (!profiles || names.length >= 256) return null
-  const existing = new Set(names.map(clean))
-  const index = profiles.findIndex((name,i) => clean(name) &&
-    !existing.has(clean(name)) && !existing.has('kid '+(i+1)))
-  return index < 0 ? null : 'Kid '+(index+1)
+  const {missing}=resolveRoster(names,profiles)
+  return missing<0?null:'Kid '+(missing+1)
 }
 
 // Budget 40px per two-line chip and 28px for an overflow action.
@@ -18,18 +19,26 @@ export function monthLimit(count, height) {
   const room = Math.max(120,height) - 50
   return count * 40 <= room ? count : Math.max(1,Math.floor((room-28)/40))
 }
-export function roster(names, profiles) {
-  // Never compact the array. The index is a foreign key on saved events.
-  const occupied = new Set(names.filter(n => !isSlot(n)).map(clean))
-  return names.map(raw => {
-    const match = isSlot(raw)
-    if (!match) return raw
-    const value = profiles?.[Number(match[1])-1]?.trim()
-    if (!value || occupied.has(clean(value))) return ''
-    occupied.add(clean(value))
-    return value
+function resolveRoster(names,profiles=[]){
+  // Never compact saved positions. Match each manually named calendar at most once.
+  const active=profiles||[], bound=new Set()
+  const labels=names.map((raw,i)=>isSlot(raw)||demoAdult(raw,i)?'':raw)
+  names.forEach((raw,i)=>{
+    const slot=isSlot(raw)
+    if(!slot)return
+    const pos=Number(slot[1])-1
+    if(bound.has(pos)||!clean(active[pos]))return
+    bound.add(pos)
+    labels[i]=active[pos].trim()
   })
+  labels.forEach((n,i)=>{
+    if(!n||isSlot(names[i]))return
+    const match=active.findIndex((name,j)=>!bound.has(j)&&clean(name)===clean(n))
+    if(match>=0){labels[i]=active[match].trim();bound.add(match)}
+  })
+  return {labels,missing:active.findIndex((name,i)=>clean(name)&&!bound.has(i))}
 }
+export const roster=(names,profiles)=>resolveRoster(names,profiles).labels
 export function displayedEvents(local, imported) {
   // Keep every local record. Busy blocks and routines are not comparable events.
   const seen = new Set()

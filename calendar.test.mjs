@@ -46,3 +46,28 @@ for (const height of [90,120,130,160,172,240]) {
     assert(50+shown*40+(shown<count?28:0)<=Math.max(120,height))
   }
 }
+
+const legacy=['Dad','Mom','Kid 1','Kid 2','Kid 3','School']
+assert.deepEqual(roster(legacy,['One','','Two']),['','','One','','Two','School'])
+assert.deepEqual(roster(legacy,['One','One']),['','','One','One','','School'])
+assert.equal(missingBoardSlot(legacy,['One','Two']),null)
+assert.equal(missingBoardSlot(['','Kid 2'],['One','Two']),'Kid 1')
+assert.equal(missingBoardSlot(['One','Kid 2'],['One','Two']),null)
+assert.deepEqual(roster(['','Kid 2','Kid 1'],['One','Two']),['','Two','One'])
+const messages=[]
+const parent={postMessage:(v,target)=>messages.push([v,target])}
+globalThis.window={parent}
+globalThis.location={search:'?board=1'}
+const {fromBoard,sendBoard,parseCompanion,boardUrl}=await import('./board-bridge.js')
+assert.equal(fromBoard({source:parent,origin:boardUrl+'.invalid'}),false)
+assert.equal(fromBoard({source:{},origin:boardUrl}),false)
+sendBoard('ready')
+assert.ok(messages.length&&messages.every(([,origin])=>[boardUrl,'https://fs.arcticfir4.chatgpt.site'].includes(origin)))
+assert.equal(fromBoard({source:parent,origin:boardUrl}),true)
+assert.equal(fromBoard({source:parent,origin:'https://fs.arcticfir4.chatgpt.site'}),false)
+sendBoard('calendar-close')
+assert.deepEqual(messages.at(-1),['calendar-close',boardUrl])
+assert.deepEqual(parseCompanion(['A','']),{profiles:['A',''],errands:null})
+assert.deepEqual(parseCompanion({profiles:['A'],errands:[{}]}).errands,[])
+delete globalThis.window
+delete globalThis.location

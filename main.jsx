@@ -1,12 +1,12 @@
 import {Agenda,Invitation} from './Inbox.jsx'
 import React,{useState as S,useEffect as E,useRef as R} from 'react'
 import {createRoot} from 'react-dom/client'
-import {LockKeyhole,ArrowUpRight,UserRoundPlus,Search,CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings,Maximize,Minimize,ScanLine,Plus,Check,ChevronLeft,ChevronRight,ChevronDown,Sun,CloudSun,CloudRain,Cloud,Star,X,Camera,Download,Trash2,ImagePlus,Play,Sunrise,Moon,MapPin,CalendarCheck,CalendarHeart,CloudSnow,Bell,Menu,Clock,CalendarRange} from 'lucide-react'
+import {LockKeyhole,UserRoundPlus,Search,CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings,Maximize,Minimize,ScanLine,Plus,Check,ChevronLeft,ChevronRight,ChevronDown,Sun,CloudSun,CloudRain,Cloud,Star,X,Camera,Download,Trash2,ImagePlus,Play,Sunrise,Moon,MapPin,CalendarCheck,CalendarHeart,CloudSnow,Bell,Menu,Clock,CalendarRange} from 'lucide-react'
 import {key,pad,date,plus,fmt,month,time,hr,clock,dayList,uid,occurs,sample,parseText,phases} from './model'
-import {displayedEvents,forDay,roster,isSlot,missingBoardSlot,monthLimit} from './calendar-model.js'
+import {displayedEvents,forDay,roster,isSlot,demoAdult,missingBoardSlot,monthLimit} from './calendar-model.js'
 import './style.css'
 import './family.css'
-const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
+import {fromBoard,sendBoard,boardUrl,parseCompanion} from './board-bridge.js'
 const views=['Day','Week','Month','Agenda'],nav=['Calendar','Routines','Lists','Photos','Sync','Settings'],icons=[CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings]
 const short=d=>fmt(d,{month:'short',day:'numeric'}),today=()=>new Date()
 import {Connections} from './Connections.jsx'
@@ -158,6 +158,7 @@ function People({db,raw,change,close,askPin}){
  async function submit(e,i){
   e.preventDefault()
   const form=e.currentTarget,name=form.elements.person.value.trim()
+  if(isSlot(name)||demoAdult(name,i??db.names.length)){report('Use a name instead of a reserved calendar label.');return}
   if(!name||db.names.some((n,j)=>i!==j&&n&&n.trim().toLowerCase()===name.toLowerCase())){report('Enter a different name for each person.');return}
   if(i!=null&&db.names[i]===name)return
   wait(true);report('')
@@ -178,8 +179,8 @@ function People({db,raw,change,close,askPin}){
  <form className="row" onSubmit={e=>submit(e,null)}><input required maxLength={24} aria-label="New person" name="person" placeholder="Person or calendar name"/><button disabled={busy} className="solid"><Plus size={18}/>Add</button></form>
  {warning&&<p role="status">{warning}</p>}
  {db.names.map((n,i)=>n&&isSlot(raw[i])&&<div key={i} className="row">{face(i,n)}<strong>{n}</strong><small>From family board</small></div>)}
- {db.names.map((n,i)=>n&&!isSlot(raw[i])&&<form className="row member-form" key={i+n} onSubmit={e=>submit(e,i)}>
- {face(i,n)}<input maxLength={24} name="person" aria-label={'Name for '+n} required defaultValue={n}/>
+ {db.names.map((n,i)=>(n||demoAdult(raw[i],i))&&!isSlot(raw[i])&&<form className="row member-form" key={i+n} onSubmit={e=>submit(e,i)}>
+ {face(i,n)}<input maxLength={24} name="person" placeholder="Name this calendar" aria-label={n?'Name for '+n:'Name calendar '+(i+1)} required defaultValue={n}/>
  <button disabled={busy} className="borderbtn" aria-label={'Save '+n}>Save</button>
  <button type="button" className="danger member-delete" disabled={busy||db.names.filter(Boolean).length<2} aria-label={'Remove '+n} onClick={()=>remove(i)}><Trash2 size={18}/><span>Remove</span></button>
  </form>)}
@@ -303,22 +304,32 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  const [now,tick]=S(today),[focus,day]=S(()=>readRoute().day),[width,resizeWindow]=S(innerWidth),[view,choose]=S(()=>protectedPages.includes(readRoute().name)?'Month':readRoute().name),[hidden,filter]=S([]),[modal,setModal]=S(''),[draft,edit]=S({}),[idle,sleep]=S(false),[slide,next]=S(0),[kiosk,full]=S(false),[toast,notify]=S(''),[alert,remind]=S(''),last=R(Date.now()),previousDate=R(key(now)),sent=R(new Set())
  const [errands,setErrands]=S({})
  const [boardNames,setBoardNames]=S(null)
+ const [pendingErrands,setPendingErrands]=S(null)
+ const listsOpen=view==='Lists'
  E(()=>{
    if(embedded||location.origin!=='https://calendar.myfamilystar.com')return
-   let active=true
+   let request
    async function sync(){
      if(document.hidden)return
+     request?.abort()
+     const controller=request=new AbortController()
      try{
-       const res=await fetch('https://app.myfamilystar.com/api/calendar-profiles',{credentials:'include',cache:'no-store',redirect:'error'})
-       const names=res.ok?await res.json():null
-       if(active)setBoardNames(Array.isArray(names)&&names.every(n=>typeof n==='string')?names:null)
-     }catch{if(active)setBoardNames(null)}
+       const suffix=listsOpen?'?view=lists':''
+       const res=await fetch(boardUrl+'/api/calendar-profiles'+suffix,{credentials:'include',cache:'no-store',redirect:'error',signal:controller.signal})
+       const data=res.ok?parseCompanion(await res.json()):null
+       if(controller.signal.aborted)return
+       setBoardNames(data?.profiles??null)
+       setPendingErrands(data?.errands??null)
+     }catch{
+       if(!controller.signal.aborted){setBoardNames(null);setPendingErrands(null)}
+     }
    }
    sync()
    const timer=setInterval(sync,60000)
    document.addEventListener('visibilitychange',sync)
-   return()=>{active=false;clearInterval(timer);document.removeEventListener('visibilitychange',sync)}
- },[embedded])
+   window.addEventListener('focus',sync)
+   return()=>{request?.abort();clearInterval(timer);document.removeEventListener('visibilitychange',sync);window.removeEventListener('focus',sync)}
+ },[embedded,listsOpen])
  const [drawer,toggleDrawer]=S(false),[collapsed,collapse]=S(false),[listName,typeList]=S('')
  const routeBusy=R(false),latestRevision=R(revision)
  latestRevision.current=revision
@@ -326,13 +337,14 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  E(()=>{
    if(!embedded)return
    function receive(e){
-     if(e.source===window.parent&&origins.includes(e.origin)&&e.data?.type==='errand-counts'){
+     if(fromBoard(e)&&e.data?.type==='errand-counts'){
        setErrands(e.data.counts||{})
-       if(Array.isArray(e.data.profiles)&&e.data.profiles.every(n=>typeof n==='string'))setBoardNames(e.data.profiles)
+       const data=parseCompanion(e.data)
+       if(data){setBoardNames(data.profiles);setPendingErrands(data.errands)}
      }
    }
    window.addEventListener('message',receive)
-   for(const origin of origins)window.parent.postMessage({type:'calendar-day',day:key(focus)},origin)
+   sendBoard({type:'calendar-day',day:key(focus)})
    return()=>window.removeEventListener('message',receive)
  },[embedded,key(focus)])
  E(()=>{const result=new URLSearchParams(location.search).get('google')
@@ -430,6 +442,7 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  function go(d){day(d);choose('Day')}
  function shift(n){day(view==='Agenda'?new Date(focus.getFullYear(),focus.getMonth()+n,1):view==='Month'?new Date(focus.getFullYear(),focus.getMonth()+n,1):plus(focus,span*n))}
  function open(e,d=focus,h=9,p=people.find(i=>db.names[i])??db.names.findIndex(Boolean),phase=view==='Routines'?'Morning':'',scan=false){
+ if(!e&&p<0){show('People');return}
  if(e)day(d)
  if(e&&(!editing||e.busy)){edit(e);show("Details");return}
  if(e?.feed){edit(e);show('Imported event');return}
@@ -446,7 +459,10 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  let title=view==='Day'?longDate(focus):view==='Lists'?'Family lists':view==='Routines'?'Routines':span===7&&days[0].getMonth()!==days[6].getMonth()?fmt(days[0],{month:'short',year:days[0].getFullYear()!==days[6].getFullYear()?'numeric':undefined})+' – '+fmt(days[6],{month:'short',year:'numeric'}):month(focus)
  const health=<details className="health" key={failures>=2?'warning':'normal'} open={failures>=2||undefined}><summary aria-label={'Connection: '+connection} title={connection}><i data-good={connection==='Live'||connection==='Refresh mode'}/></summary><div role="status">{connection==='Refresh mode'?'Checking every 30 seconds':connection}<button className="borderbtn" onClick={retry}>Retry now</button></div></details>
  const actions=<>{control}<button className="square" aria-label={kiosk?'Exit full screen calendar':'Open calendar full screen'} onClick={kioskMode}>{kiosk?<Minimize/>:<Maximize size={21}/>}</button><button aria-label="Scan photo to create an event" className="borderbtn scan" onClick={()=>open(null,focus,9,people.find(i=>db.names[i])??db.names.findIndex(Boolean),'',true)}><ScanLine size={21}/><span>Scan photo</span></button><button className="solid add" onClick={add} aria-label={view==='Lists'?'Create a list':view==='Routines'?'Create a chore':'Create an event'}><Plus size={24}/> <span>Create</span></button></>
+ const back=embedded?<button type="button" className="link board-return" onClick={()=>sendBoard('calendar-close')}><ChevronLeft size={18}/>Back to Star Board</button>:<a className="link board-return" href={boardUrl}><ChevronLeft size={18}/>Back to Star Board</a>
  const sidebar=<aside className="left-panel">
+ {back}
+ {missing&&<small role="status">Syncing family profiles…</small>}
  {(compact||calendar)&&<Mini {...{focus,day:d=>{day(d);toggleDrawer(false)},now}}/>}
  <div className="people-head"><strong>{view==='Routines'?'Show people':'Family calendars'}</strong><button className="borderbtn" onClick={()=>{toggleDrawer(false);show('People')}}><UserRoundPlus size={18}/>Manage people</button></div>
  {!embedded&&!boardNames&&source.names.some(isSlot)&&<a className="link" href="https://app.myfamilystar.com/open-calendar">Connect family board</a>}
@@ -462,7 +478,7 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  <div onClick={e=>{e.currentTarget.parentElement.open=false;toggleDrawer(false)}}>
  <button onClick={()=>show('People')}>Manage people</button>
  <button onClick={()=>show('Settings')}><LockKeyhole size={16}/> Settings</button>
- <button onClick={signOut}>{embedded?'Close calendar':'Sign out'}</button></div></details>
+ {embedded?back:<button onClick={signOut}>Sign out</button>}</div></details>
  return <div className={'app '+(kiosk?'kiosk':'')}>
  <a className="skip-cal" href="#work" onClick={e=>{e.preventDefault();document.getElementById('work').focus()}}>Skip to main content</a>
  {!compact&&<nav aria-label="Family tools"><img src="/icon.svg" alt="My Family Star calendar" width="46"/>{navigation}</nav>}
@@ -486,8 +502,17 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  <div className={calendar&&!compact&&!collapsed?'calendar-layout':''}>
  {!compact&&!collapsed&&view!=='Lists'&&sidebar}
  <div className="calendar-work" id="work" tabIndex={-1}>
- {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded){for(const origin of origins)window.parent.postMessage('calendar-errands',origin)}else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>{embedded?'Family errands':'Family errands · Open board'} <ArrowUpRight size={18}/></button>}
- {view==='Lists'?<Lists db={db} change={change} add={add}/>:!people.length?<p role="status">Select a family member to view their schedule.</p>:view==='Agenda'?<Upcoming key={key(focus)} {...{events,focus,now,open,go}}/>:view==='Month'?<Month mobile={mobile} {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{forDay(events,d).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {when(e)}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
+ {view==='Lists'&&<details className="family-errands" open>
+   <summary><ShoppingBasket size={20}/>Family errands {pendingErrands&&<small>{pendingErrands.length}</small>}</summary>
+   {pendingErrands===null?<p>{embedded?'Connecting to Star Board…':<a className="link" href={boardUrl+'/open-calendar'}>Connect Star Board to see errands</a>}</p>:
+    pendingErrands.length===0?<p>No pending errands.</p>:
+    <ul>{[...pendingErrands].sort((a,b)=>(a.day||'z').localeCompare(b.day||'z')).map((item,i)=><li key={i}>
+      <strong>{item.title}</strong><span>{item.kind}{item.store?' · '+item.store:''}</span>
+      {item.day&&<time dateTime={item.day}>{fmt(date(item.day),{month:'short',day:'numeric',year:'numeric'})}</time>}
+    </li>)}</ul>}
+   {embedded&&<button className="borderbtn" onClick={()=>sendBoard('calendar-errands')}>Manage in Parent tools</button>}
+ </details>}
+ {view==='Lists'?<Lists db={db} change={change} add={add}/>:!people.length&&(members.length||view==='Routines')?<p role="status">Select a family member to view their schedule.</p>:view==='Agenda'?<Upcoming key={key(focus)} {...{events,focus,now,open,go}}/>:view==='Month'?<Month mobile={mobile} {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{forDay(events,d).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {when(e)}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
  </div></div></div></main>
  {modal&&<Modal key={modal} title={modal==='People'?'Manage people':modal==='Sync'?'Calendar sync':modal==='Photos'?'Family photos':modal} close={close}>
  {editError&&<p role="alert">{editError}</p>}

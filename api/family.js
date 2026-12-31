@@ -147,10 +147,14 @@ export default async function handler(req,res){
  }
  const {title,location,date,start,end,p,visibility}=req.body.entry||{}
  const validTime=t=>typeof t==='string'&&/^([01]\d|2[0-3]):[0-5]\d$/.test(t)
- if(!['parents','busy'].includes(visibility)||!Number.isInteger(p)||p<0||p>4||
+ if(!['parents','busy'].includes(visibility)||!Number.isInteger(p)||p<0||p>=256||
  typeof title!=='string'||!title.trim()||title.length>250||typeof location!=='string'||location.length>500||
  typeof date!=='string'||!/^\d{4}-\d\d-\d\d$/.test(date)||!Number.isFinite(Date.parse(date))||new Date(date).toISOString().slice(0,10)!==date||
  !validTime(start)||!validTime(end)||start>=end)return fail(400,'Check the appointment name, date and times.')
+ if(p>4){
+ const {plan}=await check(db().from("family_board").select("plan").eq("id",1).single())
+ if(!plan?.names?.[p])return fail(400,"Choose an existing calendar person.")
+ }
  const busy=visibility==='busy'
  const record={encrypted:seal(JSON.stringify({title,location,date,start,end,p,visibility})),day:busy?date:null,starts:busy?start:null,ends:busy?end:null}
  await check((id?mine(table().update(record)).eq('id',id):table().insert({...record,owner_id:user.id})).select('id').single())
