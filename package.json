@@ -9,7 +9,7 @@
   "dependencies": {
     "@dicebear/avataaars": "^9.2.0",
     "@dicebear/core": "^9.2.0",
-    "@fontsource-variable/nunito-sans": "^5.2.0",
+    "@fontsource-variable/inter": "^6.0.2",
     "@supabase/supabase-js": "^2.121.0",
     "@tailwindcss/vite": "^4.1.14",
     "@tesseract.js-data/eng": "1.0.0",

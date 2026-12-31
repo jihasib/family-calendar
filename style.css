@@ -1,6 +1,6 @@
 @import "tailwindcss";
-@font-face{font-family:Nunito;src:url('@fontsource-variable/nunito-sans/files/nunito-sans-latin-wght-normal.woff2');font-weight:200 1000;font-display:swap}
-:root{font-family:Nunito,Arial,sans-serif;color:#182943;--blue:#2664df;--rule:#e2e8f0;--rail:72px;--gutter:clamp(18px,2.2vw,46px);font-size:clamp(16px,1.19vw,24px);line-height:1.25;background:white;font-weight:650;touch-action:manipulation}
+@font-face{font-family:Inter;src:url('@fontsource-variable/inter/files/inter-latin-wght-normal.woff2');font-weight:100 900;font-display:swap}
+:root{font-family:Inter,Arial,sans-serif;color:#182943;--blue:#2664df;--rule:#e2e8f0;--rail:72px;--gutter:clamp(18px,2.2vw,46px);font-size:clamp(16px,1.19vw,24px);line-height:1.25;background:white;font-weight:650;touch-action:manipulation}
 button,.borderbtn,select{cursor:pointer;transition:background-color .15s,filter .16s;touch-action:manipulation}
 button:active,.borderbtn:active{filter:brightness(.92)}
 button:disabled{opacity:.55;cursor:wait}
