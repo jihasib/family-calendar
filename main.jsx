@@ -1,8 +1,8 @@
 import {Agenda,Invitation} from './Inbox.jsx'
 import React,{useState as S,useEffect as E,useRef as R} from 'react'
 import {createRoot} from 'react-dom/client'
-import {CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings,Maximize,Minimize,ScanLine,Plus,Check,ChevronLeft,ChevronRight,ChevronDown,Sun,CloudSun,CloudRain,Cloud,Star,X,Camera,Download,Trash2,ImagePlus,Play,Sunrise,Moon,MapPin,CalendarCheck,CalendarHeart,CloudSnow,Bell,Menu,Clock,CalendarRange} from 'lucide-react'
-import {key,pad,date,plus,week,fmt,month,time,hr,clock,dayList,uid,occurs,sample,parseText,phases} from './model'
+import {UserRoundPlus,Search,CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings,Maximize,Minimize,ScanLine,Plus,Check,ChevronLeft,ChevronRight,ChevronDown,Sun,CloudSun,CloudRain,Cloud,Star,X,Camera,Download,Trash2,ImagePlus,Play,Sunrise,Moon,MapPin,CalendarCheck,CalendarHeart,CloudSnow,Bell,Menu,Clock,CalendarRange} from 'lucide-react'
+import {key,pad,date,plus,fmt,month,time,hr,clock,dayList,uid,occurs,sample,parseText,phases} from './model'
 import './style.css'
 const views=['Day','Week','Month'],nav=['Calendar','Routines','Lists','Photos','Sync','Settings'],icons=[CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings]
 const short=d=>fmt(d,{month:'short',day:'numeric'}),today=()=>new Date()
@@ -50,11 +50,32 @@ function Schedule({days,events,now,open,go,mode,errands}){
  <strong>{e.title}</strong><small>{clock(a).replace(a<12&&b<12?' AM':a>=12?' PM':'_','')} – {clock(b)}</small><span className="symbol">{e.icon}</span>{mode==='Day'&&e.location&&<small>{e.location}</small>}</button>))}
  {active&&current>=from&&current<end&&<div className="line" style={{top:pct(current)}}/>}</div>})}</div></div>
 }
-function Month({focus,events,go,now,errands}){
- let start=week(new Date(focus.getFullYear(),focus.getMonth(),1))
- return <div className="month">{dayList(start,7).map(d=><b key={key(d)}>{fmt(d,{weekday:'short'})}</b>)}{dayList(start,plus(start,35).getMonth()===focus.getMonth()?42:35).map(d=>{
- let es=events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start))
- return <button key={key(d)} className={(d.getMonth()===focus.getMonth()?'':'dim ')+(key(d)===key(now)?'current':'')} onClick={()=>go(d)}><b>{d.getDate()}</b><ErrandDot count={errands[key(d)]}/><div>{es.slice(0,3).map(e=><span key={e.id} className={'p'+(e.busy?'busy':e.p%5)} title={e.title}>{clock(hr(e.start))} {e.title}</span>)}{es.length>3&&<small>+{es.length-3}</small>}</div></button>})}</div>
+const sunday=d=>plus(d,-d.getDay())
+const longDate=d=>fmt(d,{weekday:'long',month:'long',day:'numeric',year:'numeric'})
+function Mini({focus,day,now}){
+ const start=sunday(new Date(focus.getFullYear(),focus.getMonth(),1))
+ const move=n=>day(new Date(focus.getFullYear(),focus.getMonth()+n,1,12))
+ return <section className="mini"><div><strong>{month(focus)}</strong><button aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label="Next month" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
+ <section>{dayList(start,7).map(d=><small key={key(d)}>{fmt(d,{weekday:'narrow'})}</small>)}
+ {dayList(start,plus(start,35).getMonth()===focus.getMonth()?42:35).map(d=><button key={key(d)} aria-label={longDate(d)} aria-pressed={key(d)===key(focus)} className={key(d)===key(now)?'present':d.getMonth()!==focus.getMonth()?'dim':''} onClick={()=>day(d)}>{d.getDate()}</button>)}</section></section>
+}
+function Month({focus,events,go,now,errands,open,day}){
+ const start=sunday(new Date(focus.getFullYear(),focus.getMonth(),1))
+ const dates=dayList(start,plus(start,35).getMonth()===focus.getMonth()?42:35)
+ return <div className="planner" style={{'--weeks':dates.length/7}}>
+ {dates.slice(0,7).map(d=><strong key={key(d)}>{fmt(d,{weekday:'short'})}</strong>)}
+ {dates.map(d=>{
+ const es=events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start))
+ const label=longDate(d)
+ return <div key={key(d)} className={'slot'+(d.getMonth()!==focus.getMonth()?' outside':'')+(key(d)===key(focus)?' picked':'')}>
+ <button className="slot-create" aria-label={'Add event on '+label} onClick={()=>{day(d);open(null,d)}}/>
+ <button className={'slot-date'+(key(d)===key(now)?' present':'')} aria-label={'View '+label} onClick={()=>go(d)}>{d.getDate()}<ErrandDot count={errands[key(d)]}/></button>
+ <div className="slot-events">{es.slice(0,3).map(e=><button key={e.id} className={'p'+(e.busy?'busy':e.p%5)} onClick={()=>{day(d);open(e,d)}} title={e.title}>{clock(hr(e.start))} {e.title}</button>)}
+ {es.length>3&&<button className="overflow-link" onClick={()=>go(d)}>+{es.length-3} more</button>}</div>
+ <button className="dots" aria-label={'Schedule for '+label} onClick={()=>go(d)}>{es.slice(0,4).map(e=><i className={'p'+(e.busy?'busy':e.p%5)} key={e.id}/>)}</button>
+ </div>
+ })}
+ </div>
 }
 function Chores({db,change,events,people,focus,open}){
  return <div className="boards" style={{'--people':people.length}}>{people.map(i=>{
@@ -92,13 +113,13 @@ function People({db,change,close,askPin}){
   if(await change({names:db.names.map((n,j)=>i===j?'':n)}))report('Person removed. Existing schedules are preserved.')
  }
  return <div className="stack">
- <p>These names are for the calendar only. Edits and removals require the parent PIN.</p>
- <form className="row" onSubmit={e=>submit(e,null)}><input required maxLength={24} aria-label="New person" name="person" placeholder="Name or label"/><button disabled={busy} className="solid"><Plus size={18}/>Add</button></form>
+ <p>Add a person or label without a PIN. Use the parent PIN to rename or remove one. This only affects the calendar.</p>
+ <form className="row" onSubmit={e=>submit(e,null)}><input required maxLength={24} aria-label="New person" name="person" placeholder="Name, e.g. Kid 1 or School"/><button disabled={busy} className="solid"><Plus size={18}/>Add</button></form>
  {warning&&<p role="status">{warning}</p>}
  {db.names.map((n,i)=>n&&<form className="row member-form" key={i+n} onSubmit={e=>submit(e,i)}>
  {face(i)}<input maxLength={24} name="person" aria-label={'Name for '+n} required defaultValue={n}/>
  <button disabled={busy} className="borderbtn" aria-label={'Save '+n}>Save</button>
- <button type="button" className="danger square" disabled={busy||db.names.filter(Boolean).length<2} aria-label={'Remove '+n} onClick={()=>remove(i)}><Trash2 size={18}/></button>
+ <button type="button" className="danger member-delete" disabled={busy||db.names.filter(Boolean).length<2} aria-label={'Remove '+n} onClick={()=>remove(i)}><Trash2 size={18}/><span>Remove</span></button>
  </form>)}
  <button className="borderbtn" onClick={close}>Done</button>
  </div>
@@ -223,7 +244,7 @@ function App({editError,embedded,external,db,change:write,revision,control,editi
  },[embedded,key(focus)])
  E(()=>{const result=new URLSearchParams(location.search).get('google')
  const requested=new URLSearchParams(location.search).get('day')
- if(requested&&/^\d{4}-\d{2}-\d{2}$/.test(requested)&&key(date(requested))===requested)go(date(requested))
+ if(requested&&/^\d{4}-\d{2}-\d{2}$/.test(requested)&&key(date(requested))===requested)day(date(requested))
  if(result){history.replaceState(null,'',location.pathname);notify(result==='connected'?'Google connected. Check Sync for updates.':'Google connection failed. Check consent and redirect URI.')}},[])
  const pictures=usePictures(db.photos),photos=pictures.filter(Boolean),draftRevision=R(revision)
  async function show(name){
@@ -260,11 +281,12 @@ function App({editError,embedded,external,db,change:write,revision,control,editi
  if(occurs(e,d)&&e.start===time(d.getHours()+d.getMinutes()/60)&&!sent.current.has(id)){due.push(e.title+' · '+short(d)+' at '+clock(hr(e.start)));sent.current.add(id)}}
  if(due.length){remind(due.join(' • '));sleep(false);last.current=Date.now()}
  },[Math.floor(now.getTime()/60000),db.events])
- const mobile=width<700,calendar=views.includes(view),span=view==='Week'?(mobile?1:width<1020?3:7):1
- const days=dayList(span===7?week(focus):focus,span)
+ const mobile=width<700,calendar=views.includes(view),span=view==='Week'?(mobile?7:width<1020?3:7):1
+ const days=dayList(span===7?sunday(focus):focus,span)
  function go(d){day(d);choose('Day')}
  function shift(n){day(view==='Month'?new Date(focus.getFullYear(),focus.getMonth()+n,1):plus(focus,span*n))}
  function open(e,d=focus,h=9,p=people.find(i=>db.names[i])??db.names.findIndex(Boolean),phase=view==='Routines'?'Morning':'',scan=false){
+ if(e)day(d)
  if(e&&(!editing||e.busy)){edit(e);show("Details");return}
  if(e?.feed){edit(e);show('Imported event');return}
  edit(e||{date:key(d),start:time(h),end:time(Math.min(23+59/60,h+1)),p,title:'',phase,repeat:phase?'Daily':'Once',reminder:0})
@@ -278,31 +300,37 @@ function App({editError,embedded,external,db,change:write,revision,control,editi
  const add=()=>view==='Lists'?show('New list'):open(null)
  const timeLive=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
  let title=view==='Lists'?'Family lists':view==='Routines'?'Routines':span===7&&days[0].getMonth()!==days[6].getMonth()?fmt(days[0],{month:'short',year:days[0].getFullYear()!==days[6].getFullYear()?'numeric':undefined})+' – '+fmt(days[6],{month:'short',year:'numeric'}):month(focus)
- const actions=<>{control}<button className="square" aria-label={kiosk?'Exit full screen':'Full screen'} onClick={kioskMode}>{kiosk?<Minimize/>:<Maximize size={21}/>}</button><button aria-label="Scan photo" className="borderbtn scan" onClick={()=>open(null,focus,9,people.find(i=>db.names[i])??db.names.findIndex(Boolean),'',true)}><ScanLine size={21}/><span>Scan photo</span></button><button className="solid add" onClick={add} aria-label="Add new"><Plus size={24}/> <span>Add new</span></button></>
+ const actions=<>{control}<button className="square" aria-label={kiosk?'Exit full screen':'Full screen'} onClick={kioskMode}>{kiosk?<Minimize/>:<Maximize size={21}/>}</button><button aria-label="Scan photo" className="borderbtn scan" onClick={()=>open(null,focus,9,people.find(i=>db.names[i])??db.names.findIndex(Boolean),'',true)}><ScanLine size={21}/><span>Scan photo</span></button><button className="solid add" onClick={add} aria-label="Create"><Plus size={24}/> <span>Create</span></button></>
  return <div className={'app '+(kiosk?'kiosk':'')}>
  <nav><img src="/icon.svg" alt="" width="46"/>{nav.map((n,i)=>{const I=icons[i];return <button key={n} className={((calendar&&i===0)||view===n?'sel ':'')+(i===4?'push':'')} onClick={()=>tab(n)}><I/>{n}</button>})}</nav>
- <main><header><button className="family" onClick={()=>show('Settings')}><h1>{db.name}</h1><ChevronDown size={18}/></button>
+ <main><header><button className="family" onClick={()=>show('People')}><h1>{db.name}</h1><ChevronDown size={18}/></button>
  <div className="live">{timeLive}<small>{fmt(now,{weekday:'short',month:'short',day:'numeric'})}</small></div><Weather/><div className="actions">{actions}</div></header>
- <div className="content">{connection!=="Live"&&<div role="status" className="syncstatus">{connection==="Refresh mode"?"Reconnecting live updates · checking every 30 seconds":connection}</div>}
+ <div className="content">{connection!=="Live"&&!(embedded&&connection==="Refresh mode")&&<div role="status" className="syncstatus">{connection==="Refresh mode"?"Reconnecting live updates · checking every 30 seconds":connection}</div>}
  <div className="toolbar"><h2>{title}</h2>{view!=='Lists'&&<><div className="arrows"><button aria-label="Previous" onClick={()=>shift(-1)}><ChevronLeft/></button><button aria-label="Next" onClick={()=>shift(1)}><ChevronRight/></button></div>
  <button className="borderbtn today" onClick={()=>day(today())}>Today</button></>}
  {view==='Routines'&&<b className="ml-auto">{fmt(focus,{weekday:'short',month:'short',day:'numeric'})}</b>}
- {calendar&&<button className="borderbtn" aria-label="Search" onClick={()=>show('Search')}>Search</button>}
+ {calendar&&<button className="borderbtn find-btn" aria-label="Search" onClick={()=>show('Search')}><Search size={19}/><span>Search</span></button>}
  {calendar&&<div className="seg modes">{views.map(t=><button key={t} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>}</div>
- {view!=='Lists'&&<div className="filters">{members.map(i=><button key={i} aria-pressed={!hidden.includes(i)} className={'p'+i%5} onClick={()=>toggle(i)}>{face(i)}<b>{db.names[i]||'Unassigned'}</b><span>{!hidden.includes(i)&&<Check size={14} strokeWidth={3.4}/>}</span></button>)}<button className="people-btn" onClick={()=>show('People')}>People</button></div>}
+ <div className={calendar?'calendar-layout':''}>
+ {view!=='Lists'&&<aside>
+ {calendar&&<Mini {...{focus,day,now}}/>}
+ <div className="people-head"><strong>Family calendars</strong><button className="borderbtn" onClick={()=>show('People')}><UserRoundPlus size={18}/>Manage people</button></div>
+ <div className="filters">{members.map(i=><button key={i} aria-pressed={!hidden.includes(i)} className={'p'+i%5} onClick={()=>toggle(i)}>{db.names[i]?face(i):<CalendarDays size={23}/>}<b>{db.names[i]||'Unassigned'}</b><span>{!hidden.includes(i)&&<Check size={14} strokeWidth={3.4}/>}</span></button>)}</div>{hidden.length>0&&<button className="link" onClick={()=>filter([])}>Show all</button>}</aside>}
+ <div className="calendar-work">
  {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded)window.parent.postMessage('calendar-errands','*');else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>Family errands</button>}
- {view==='Lists'?<Lists db={db} change={change}/>:!people.length?<button className="borderbtn mx-auto" onClick={()=>filter([])}>Show everyone</button>:view==='Month'?<Month {...{events,focus,go,now,errands}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(week(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
- </div></main>
- {modal&&<Modal key={modal} title={modal==='Sync'?'Calendar sync':modal==='Photos'?'Family photos':modal} close={close}>
+ {view==='Lists'?<Lists db={db} change={change}/>:!people.length?<button className="borderbtn mx-auto" onClick={()=>filter([])}>Show everyone</button>:view==='Month'?<Month {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
+ </div></div></div></main>
+ {modal&&<Modal key={modal} title={modal==='People'?'Manage people':modal==='Sync'?'Calendar sync':modal==='Photos'?'Family photos':modal} close={close}>
  {editError&&<p role="alert">{editError}</p>}
  {modal==='People'?<People {...{db,change,close,askPin}}/>:modal==='Search'?<FindEvent focus={focus} names={db.names} events={[...db.events,...external]} visit={(e,d)=>{filter(hidden.filter(i=>i!==e.p));day(d);choose(e.phase?'Routines':'Day');close()}}/>:modal==='Parent agenda'?<Agenda edit={review} create={()=>review()}/>:modal==='Import notice'?<Invitation review={review}/>:modal==='Settings'?<form className="stack" onSubmit={e=>{e.preventDefault();let f=new FormData(e.target);change({name:f.get('family').trim()||db.name});close()}}>
  <label>Family name<input name="family" maxLength={25} required defaultValue={db.name}/></label>
  <button type="button" className="borderbtn" onClick={()=>show('People')}>Manage people</button>
  <button className="solid">Save names</button><button type="button" className="borderbtn" onClick={()=>show('Add to Home Screen')}><Download size={18}/>Add to Home Screen</button>
  <p>Family access · {connection}. Edits lock five minutes after entering the PIN. Kids can check today’s chores, based on Salem time.</p><button type="button" className="borderbtn" onClick={signOut}>{embedded?'Close calendar':'Sign out on this device'}</button>
- <p>Avataaars by Pablo Stanley via DiceBear. Weather by Open-Meteo.</p></form>:modal==='Add to Home Screen'?<div className="stack">{promptInstall&&<button className="solid" onClick={async()=>{await promptInstall.prompt();promptInstall=null;close()}}>Install calendar</button>}<p><b>Android or Samsung</b><br/>Open the browser menu ⋮ or ☰ and choose Add to Home screen or Install app, if available.</p><p><b>iPhone or iPad</b><br/>Open in Safari, tap Share, then Add to Home Screen.</p><p><b>Family Hub</b><br/>If installation isn’t available, bookmark this page. Use the expand icon for kiosk view.</p></div>:modal==='New list'?<form className="stack" onSubmit={async e=>{e.preventDefault();let title=e.currentTarget.elements.namedItem('title').value.trim();if(title&&await change({addList:title}))close()}}><label>List name<input name="title" required/></label><button className="solid">Create list</button></form>:modal==='Photos'?<PhotoSettings {...{photos:pictures,db,change}} start={()=>{sleep(true);close()}}/>:modal==='Sync'?<Connections db={db} tools={show}/>:modal==='Details'?<div className="stack"><h3>{draft.title}</h3><p>{draft.busy?"Busy":(db.names[draft.p]||'Unassigned')} · {clock(hr(draft.start))} {draft.end&&'– '+clock(hr(draft.end))}</p><p>{draft.location}</p>{!draft.busy&&!draft.feed&&<button className="solid" onClick={()=>show(draft.phase?'Edit chore':'Edit event')}>Edit or delete</button>}<button className="link" onClick={close}>Done</button></div>:modal==='Imported event'?<div className="stack"><h3>{draft.title}</h3><p>{short(date(draft.date))} · {clock(hr(draft.start))} – {clock(hr(draft.end))}</p><p>{draft.location}</p><p>Read-only · {db.feeds.find(f=>f.id===draft.feed)?.name||'Synced calendar'}</p></div>:<Editor askPin={askPin} tools={show} initial={draft} scan={modal==='Scan photo'} names={db.names} save={save} remove={e=>{if(confirm('Delete '+e.title+(e.repeat!=='Once'?' and all repeats':'')+'?')){change({events:db.events.filter(x=>x.id!==e.id)});close()}}}/>}</Modal>}
+ <p>Avataaars by Pablo Stanley via DiceBear. Weather by Open-Meteo.</p></form>:modal==='Add to Home Screen'?<div className="stack">{promptInstall&&<button className="solid" onClick={async()=>{await promptInstall.prompt();promptInstall=null;close()}}>Install calendar</button>}<p><b>Android or Samsung</b><br/>Open the browser menu ⋮ or ☰ and choose Add to Home screen or Install app, if available.</p><p><b>iPhone or iPad</b><br/>Open in Safari, tap Share, then Add to Home Screen.</p><p><b>Family Hub</b><br/>If installation isn’t available, bookmark this page. Use the expand icon for kiosk view.</p></div>:modal==='New list'?<form className="stack" onSubmit={async e=>{e.preventDefault();let title=e.currentTarget.elements.namedItem('title').value.trim();if(title&&await change({addList:title}))close()}}><label>List name<input name="title" required/></label><button className="solid">Create list</button></form>:modal==='Photos'?<PhotoSettings {...{photos:pictures,db,change}} start={()=>{sleep(true);close()}}/>:modal==='Sync'?<Connections db={db} tools={show}/>:modal==='Details'?<div className="stack"><h3>{draft.title}</h3><p>{longDate(focus)}</p><p>{draft.busy?"Busy":(db.names[draft.p]||'Unassigned')} · {clock(hr(draft.start))} {draft.end&&'– '+clock(hr(draft.end))}</p><p>{draft.location}</p>{!draft.busy&&!draft.feed&&<button className="solid" onClick={()=>show(draft.phase?'Edit chore':'Edit event')}>Edit or delete</button>}<button className="link" onClick={close}>Done</button></div>:modal==='Imported event'?<div className="stack"><h3>{draft.title}</h3><p>{short(date(draft.date))} · {clock(hr(draft.start))} – {clock(hr(draft.end))}</p><p>{draft.location}</p><p>Read-only · {db.feeds.find(f=>f.id===draft.feed)?.name||'Synced calendar'}</p></div>:<Editor askPin={askPin} tools={show} initial={draft} scan={modal==='Scan photo'} names={db.names} save={save} remove={e=>{if(confirm('Delete '+e.title+(e.repeat!=='Once'?' and all repeats':'')+'?')){change({events:db.events.filter(x=>x.id!==e.id)});close()}}}/>}</Modal>}
  {(alert||toast)&&<button role="status" className="toast" onClick={()=>{remind('');notify('')}}>{alert&&<Bell/>}{alert||toast}<X size={18}/></button>}
  {idle&&<button className="saver" onClick={()=>{last.current=Date.now();sleep(false)}}>{photos.length?<img src={photos[slide%photos.length]} alt="Family"/>:<div className="flex">{db.names.map((n,i)=>n&&<div key={i}>{face(i)}</div>)}</div>}<strong>{timeLive}</strong>{fmt(now,{dateStyle:'full'})}<small>Tap to return</small></button>}
  </div>
 }
 createRoot(document.getElementById('root')).render(<CloudLogin App={App}/>)
+
