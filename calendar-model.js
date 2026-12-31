@@ -16,18 +16,24 @@ export function roster(names, profiles) {
   })
 }
 export function displayedEvents(local, imported) {
+  // Keep every local record. Busy blocks and routines are not comparable events.
   const seen = new Set()
   const rows = [...local]
-  for (const item of imported) {
-    if (item.busy || item.phase) { rows.push(item); continue }
+  function include(item, isLocal) {
+    if (item.busy || item.phase) {
+      if (!isLocal) rows.push(item)
+      return
+    }
     const allDay = item.allDay === true || prefix.test(item.title)
     const title = item.title.replace(prefix, '')
     const fingerprint = JSON.stringify([item.date, allDay ? 'day' : [item.start,item.end],
       clean(title), clean(item.location), item.p, item.repeat || 'Once'])
-    if (seen.has(fingerprint)) continue
+    if (seen.has(fingerprint)) return
     seen.add(fingerprint)
-    rows.push({...item,title,allDay})
+    if (!isLocal) rows.push({...item,title,allDay})
   }
+  local.forEach(item => include(item, true))
+  imported.forEach(item => include(item, false))
   return rows
 }
 export const forDay = (events,day) => events.filter(e=>!e.phase && occurs(e,day))

@@ -9,5 +9,15 @@ const birthday={...appt,id:'2',start:'08:00',title:'All day · Birthday'}
 const result=displayedEvents([], [appt,{...appt,id:'3',feed:'two'},birthday])
 assert.deepEqual(forDay(result,new Date(2026,11,7)).map(x=>x.title),['Birthday','Appointment'])
 assert.equal(birthday.title,'All day · Birthday')
-assert.equal(displayedEvents([appt],[appt,{...appt,p:3},{...appt,end:'14:15'}]).length,4)
+assert.equal(displayedEvents([appt],[appt,{...appt,p:3},{...appt,end:'14:15'}]).length,3)
+const local = {...appt,feed:undefined,id:'local'}
+const duplicate = {...appt,title:' APPOINTMENT '}
+assert.deepEqual(displayedEvents([local],[duplicate]),[local])
+assert.deepEqual(displayedEvents([local,local],[appt]),[local,local])
+const localDay = {...local,allDay:true,title:'Birthday'}
+assert.deepEqual(displayedEvents([localDay],[birthday]),[localDay])
+for (const separate of [{busy:true},{phase:'Morning'},{location:'Studio'},{repeat:'Weekly'}]) {
+  assert.equal(displayedEvents([local],[{...appt,...separate}]).length,2)
+  assert.equal(displayedEvents([{...local,...separate}],[appt]).length,2)
+}
 assert.equal(displayedEvents([],[{...appt,start:'08:00'}])[0].allDay,false)

@@ -6,6 +6,7 @@ import {key,pad,date,plus,fmt,month,time,hr,clock,dayList,uid,occurs,sample,pars
 import {displayedEvents,forDay,roster,isSlot} from './calendar-model.js'
 import './style.css'
 import './family.css'
+const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
 const views=['Day','Week','Month','Agenda'],nav=['Calendar','Routines','Lists','Photos','Sync','Settings'],icons=[CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings]
 const short=d=>fmt(d,{month:'short',day:'numeric'}),today=()=>new Date()
 import {Connections} from './Connections.jsx'
@@ -16,9 +17,15 @@ if(import.meta.env.PROD&&'serviceWorker'in navigator)navigator.serviceWorker.reg
 const face=(i,name='')=><span className="face fallback" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}<img alt="" src={'/'+i%5+'.svg'} onLoad={e=>e.target.parentElement.classList.add('loaded')} onError={e=>e.target.hidden=true}/></span>
 const when=e=>e.allDay?'All day':clock(hr(e.start))
 function Modal({title,close,children}){
+ const titleId=React.useId()
  const ref=R()
  E(()=>{let el=ref.current;el.showModal?.();if(!el.open)el.setAttribute('open','');return()=>el.close?.()},[])
- return <dialog ref={ref} onCancel={close} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="flex items-center justify-between mb-4"><h2>{title}</h2><button className="square" aria-label="Close" onClick={close}><X/></button></div>{children}</section></dialog>
+ return <dialog ref={ref} aria-labelledby={titleId} onCancel={e=>{
+   if(e.target!==e.currentTarget)return
+   e.preventDefault()
+   e.stopPropagation()
+   close()
+ }} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="flex items-center justify-between mb-4"><h2 id={titleId}>{title}</h2><button className="square" aria-label="Close" onClick={close}><X/></button></div>{children}</section></dialog>
 }
 function Weather(){
  const [data,set]=S(null),[info,show]=S(false)
@@ -219,7 +226,7 @@ function Editor({askPin,initial,save,remove,names,scan,tools}){
  wait(true);try{await save({...e,title:e.title.trim(),icon:chore?'':e.icon||'📅'})}finally{wait(false)}}}>
  {scan?<><div className="flex gap-2 flex-wrap"><label className="borderbtn"><Camera size={19}/>Take photo<input hidden type="file" accept="image/*" capture="environment" onChange={v=>read(v.target.files[0])} disabled={busy}/></label><label className="borderbtn"><ImagePlus size={19}/>Upload<input hidden type="file" accept="image/*" onChange={v=>read(v.target.files[0])} disabled={busy}/></label>
  <button type="button" className="link" disabled={busy} onClick={()=>{pic('sample');patch({title:'Dental checkup',date:key(plus(today(),2)),start:'14:30',end:'15:30',location:'Salem Family Dental',icon:'🦷'});report('Sample details · Review before adding.')}}>Try sample</button></div>
- {photo==='sample'?<div className="flyer">🦷 Salem Family Dental<h3>Dental checkup</h3>{short(plus(today(),2))} · 2:30 PM</div>:photo&&<img className="object-contain max-h-48 w-full" src={photo}/>}
+ {photo==='sample'?<div className="flyer">🦷 Salem Family Dental<h3>Dental checkup</h3>{short(plus(today(),2))} · 2:30 PM</div>:photo&&<img alt="Selected appointment or flyer for scanning" className="object-contain max-h-48 w-full" src={photo}/>}
  {vision&&photo&&photo!=='sample'&&<button type="button" disabled={busy} className="borderbtn" onClick={aiScan}>Read with OpenAI</button>}
  <p role="status">{msg||'Scan an appointment card or flyer. The first scan runs on this device.'}</p></>:!e.id&&!initial.visibility&&<div className="seg">{['Event','Chore'].map((t,i)=><button key={t} type="button" className={i===+chore?'on':''} onClick={()=>patch({phase:i?'Morning':'',repeat:i?'Daily':'Once'})}>{t}</button>)}</div>}
  {!e.id&&!scan&&!initial.visibility&&!chore&&<div className="pair"><button type="button" className="borderbtn" onClick={()=>tools('Import notice')}>Paste or .ics</button><button type="button" className="borderbtn" onClick={()=>tools('Parent agenda')}>Parent agenda</button></div>}
@@ -273,7 +280,7 @@ function PhotoSettings({photos,start,db,change}){
   }finally{wait(false)}
  }
  return <div className="stack"><p>Choose family photos for the idle screen. Photos are shared with signed-in family devices. Up to 30 images.</p>
- <div className="grid grid-cols-3 gap-2">{photos.map((src,i)=><button key={i} className="relative" aria-label="Remove photo" disabled={busy} onClick={()=>remove(i)}><img className="aspect-square object-cover w-full rounded-xl" src={src}/><X className="absolute top-1 right-1 bg-white rounded-full"/></button>)}</div>
+ <div className="grid grid-cols-3 gap-2">{photos.map((src,i)=><button key={i} className="relative" aria-label={`Remove family photo ${i+1}`} disabled={busy} onClick={()=>remove(i)}><img alt={`Family photo ${i+1}`} className="aspect-square object-cover w-full rounded-xl" src={src}/><X className="absolute top-1 right-1 bg-white rounded-full"/></button>)}</div>
  <label className="borderbtn"><ImagePlus/>Add photos<input hidden type="file" multiple accept="image/*" disabled={busy} onChange={e=>{upload(Array.from(e.target.files));e.target.value=''}}/></label>
  {busy&&<p>Updating photos…</p>}{err&&<p>{err}</p>}<label>Start screensaver after<select value={db.idle} onChange={e=>change({idle:+e.target.value})}><option value="0">Never</option>{[1,5,10,30].map(n=><option key={n} value={n}>{n} min</option>)}</select></label>
  <button className="solid" onClick={start}><Play size={18}/>Preview screensaver</button></div>
@@ -312,7 +319,6 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  const mobile=width<768, compact=width<1024
  E(()=>{
    if(!embedded)return
-   const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
    function receive(e){
      if(e.source===window.parent&&origins.includes(e.origin)&&e.data?.type==='errand-counts'){
        setErrands(e.data.counts||{})
@@ -422,7 +428,7 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
    return <button key={n} aria-current={selected?'page':undefined} className={(selected?'sel ':'')+(i===4?'push':'')} onClick={()=>tab(n)}><I/>{n}{i>=3&&<LockKeyhole aria-label="Parent PIN" size={15}/>}</button>
  })
  const scan=()=>open(null,focus,9,people[0]??db.names.findIndex(Boolean),'',true)
- const modes=calendar&&<div className="seg modes" aria-label="Calendar view">{(mobile?['Agenda','Day','Month']:views).map(t=><button key={t} aria-pressed={t===view} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>
+ const modes=calendar&&<div className="seg modes" role="group" aria-label="Calendar view">{(mobile?['Agenda','Day','Month']:views).map(t=><button key={t} aria-pressed={t===view} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>
  const familyMenu=<details className="family-menu"><summary>{db.name}<ChevronDown size={18}/></summary>
  <div onClick={e=>{e.currentTarget.parentElement.open=false;toggleDrawer(false)}}>
  <button onClick={()=>show('People')}>Manage people</button>
@@ -451,8 +457,8 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  <div className={calendar&&!compact&&!collapsed?'calendar-layout':''}>
  {!compact&&!collapsed&&view!=='Lists'&&sidebar}
  <div className="calendar-work" id="work" tabIndex={-1}>
- {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded)window.parent.postMessage('calendar-errands','*');else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>{embedded?'Family errands':'Family errands · Open board'} <ArrowUpRight size={18}/></button>}
- {view==='Lists'?<Lists db={db} change={change} add={add}/>:!people.length?<p role="status">Select a family member to view their schedule.</p>:view==='Agenda'?<Upcoming key={key(focus)} {...{events,focus,now,open,go}}/>:view==='Month'?<Month mobile={mobile} {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{forDay(events,d).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
+ {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded){for(const origin of origins)window.parent.postMessage('calendar-errands',origin)}else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>{embedded?'Family errands':'Family errands · Open board'} <ArrowUpRight size={18}/></button>}
+ {view==='Lists'?<Lists db={db} change={change} add={add}/>:!people.length?<p role="status">Select a family member to view their schedule.</p>:view==='Agenda'?<Upcoming key={key(focus)} {...{events,focus,now,open,go}}/>:view==='Month'?<Month mobile={mobile} {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{forDay(events,d).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {when(e)}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
  </div></div></div></main>
  {modal&&<Modal key={modal} title={modal==='People'?'Manage people':modal==='Sync'?'Calendar sync':modal==='Photos'?'Family photos':modal} close={close}>
  {editError&&<p role="alert">{editError}</p>}
@@ -463,7 +469,7 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  <p>Family access · {connection}. Edits lock five minutes after entering the PIN. Kids can check today’s chores, based on Salem time.</p><button type="button" className="borderbtn" onClick={signOut}>{embedded?'Close calendar':'Sign out on this device'}</button>
  <p>Avataaars by Pablo Stanley via DiceBear. Weather by Open-Meteo.</p></form>:modal==='Add to Home Screen'?<div className="stack">{promptInstall&&<button className="solid" onClick={async()=>{await promptInstall.prompt();promptInstall=null;close()}}>Install calendar</button>}<p><b>Android or Samsung</b><br/>Open the browser menu ⋮ or ☰ and choose Add to Home screen or Install app, if available.</p><p><b>iPhone or iPad</b><br/>Open in Safari, tap Share, then Add to Home Screen.</p><p><b>Family Hub</b><br/>If installation isn’t available, bookmark this page. Use the expand icon for kiosk view.</p></div>:modal==='New list'?<form className="stack" onSubmit={async e=>{e.preventDefault();let title=e.currentTarget.elements.namedItem('title').value.trim();if(title&&await change({addList:title}))close()}}><label>List name<input name="title" value={listName} onChange={e=>typeList(e.target.value)} required/></label><button disabled={!listName.trim()} className="solid">Create list</button></form>:modal==='Photos'?<PhotoSettings {...{photos:pictures,db,change}} start={()=>{sleep(true);close()}}/>:modal==='Sync'?<Connections db={db} tools={show}/>:modal==='Details'?<div className="stack"><h3>{draft.title}</h3><p>{longDate(focus)}</p><p>{draft.busy?"Busy":(db.names[draft.p]||'Unassigned')} · {when(draft)} {!draft.allDay&&draft.end&&'– '+clock(hr(draft.end))}</p><p>{draft.location}</p>{!draft.busy&&!draft.feed&&<button className="solid" onClick={()=>show(draft.phase?'Edit chore':'Edit event')}>Edit or delete</button>}<button className="link" onClick={close}>Done</button></div>:modal==='Imported event'?<div className="stack"><h3>{draft.title}</h3><p>{short(date(draft.date))} · {when(draft)}{!draft.allDay&&' – '+clock(hr(draft.end))}</p><p>{draft.location}</p><p>Read-only · {db.feeds.find(f=>f.id===draft.feed)?.name||'Synced calendar'}</p></div>:<Editor askPin={askPin} tools={show} initial={draft} scan={modal==='Scan photo'} names={db.names} save={save} remove={e=>{if(confirm('Delete '+e.title+(e.repeat!=='Once'?' and all repeats':'')+'?')){change({events:db.events.filter(x=>x.id!==e.id)});close()}}}/>}</Modal>}
  {(alert||toast)&&<button role="status" className="toast" onClick={()=>{remind('');notify('')}}>{alert&&<Bell/>}{alert||toast}<X size={18}/></button>}
- {idle&&<button className="saver" onClick={()=>{last.current=Date.now();sleep(false)}}>{photos.length?<img src={photos[slide%photos.length]} alt="Family"/>:<div className="flex">{db.names.map((n,i)=>n&&<div key={i}>{face(i)}</div>)}</div>}<strong>{timeLive}</strong>{fmt(now,{dateStyle:'full'})}<small>Tap to return</small></button>}
+ {idle&&<button className="saver" onClick={()=>{last.current=Date.now();sleep(false)}}>{photos.length?<img src={photos[slide%photos.length]} alt={`Family slideshow photo ${slide%photos.length+1} of ${photos.length}`}/>:<div className="flex">{db.names.map((n,i)=>n&&<div key={i}>{face(i)}</div>)}</div>}<strong>{timeLive}</strong>{fmt(now,{dateStyle:'full'})}<small>Tap to return</small></button>}
  </div>
 }
 createRoot(document.getElementById('root')).render(<CloudLogin App={App}/>)

@@ -115,7 +115,7 @@ button:disabled,.app button:disabled,dialog button:disabled,.solid:disabled{back
 dialog .mini{display:block}
 dialog .mini section{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
 dialog .mini section button{width:100%;padding:0}
-.app .planner .slot-events button{white-space:nowrap;overflow:hidden;overflow-wrap:normal;padding:0 3px;min-block-size:44px;max-width:100%}
+.app .planner .slot-events button{white-space:nowrap;overflow:hidden;overflow-wrap:normal;padding:0 3px;min-block-size:0;max-width:100%}
 .app .planner .slot{padding:2px}
 @media(min-width:768px){
  .app .planner .slot-date{height:44px}

@@ -5,7 +5,7 @@ b,strong{font-weight:inherit}
 button,.borderbtn,select{cursor:pointer;transition:background-color .15s,filter .16s;touch-action:manipulation}
 button:active,.borderbtn:active{filter:brightness(.92)}
 button:disabled{opacity:.55;cursor:wait}
-button:focus-visible,input:focus,select:focus{outline:3px solid #689eff;outline-offset:2px}
+button:focus-visible,input:focus,select:focus,input:focus-visible,select:focus-visible{outline:3px solid #2555b6;outline-offset:2px}
 svg{flex-shrink:0}
 .app{display:flex;min-height:100dvh}
 nav{position:sticky;top:0;display:flex;flex-direction:column;align-items:center;gap:.6rem;height:100vh;height:100dvh;flex:0 0 6rem;background:#f7f9fc;border-right:1px solid var(--rule);padding:1.3rem .5rem .9rem;z-index:3}
@@ -329,7 +329,7 @@ select{appearance:none;padding-right:1.65rem;background:white url("data:image/sv
 }
 .app .family h1,.app .event.short strong,.app .event.short small{white-space:normal;overflow:visible;overflow-wrap:break-word}
 .app .family{min-width:44px}
-.app :is(.solid,.borderbtn,.danger,.link,.seg button){white-space:normal;overflow-wrap:break-word}
+.app :is(.solid,.borderbtn,.danger,.link){white-space:normal;overflow-wrap:break-word}
 .app .actions{flex-wrap:wrap}
 .app button{min-height:44px;min-width:44px;word-break:normal}
 @media(min-width:1400px),(min-width:760px) and (orientation:portrait) and (min-height:1150px){
