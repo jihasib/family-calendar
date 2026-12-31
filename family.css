@@ -139,3 +139,33 @@ dialog .mini section button{width:100%;padding:0}
  dialog .stack :is(input:not([type=hidden]),select){width:100%;min-width:0}
  .app .planner{grid-template-columns:repeat(7,minmax(0,1fr))}
 }
+/* Keep the seven picker columns inside their own padding box. */
+.app .left-panel .mini,dialog section.mini,dialog .mini section{display:block;padding:0;margin:0 0 12px}
+.app .mini>div{display:flex;align-items:center}
+.app .mini strong{margin-right:auto}
+.app .mini section{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));text-align:center;padding:0}
+.app .mini section button{padding:0;min-height:44px;margin:auto;font-size:14px}
+.app .mini button[aria-pressed=true]{box-shadow:inset 0 0 0 2px #2664df}
+.app .filters button>.face{display:grid;margin-left:0}
+.app .filters button>span:last-child{display:grid;margin-left:auto}
+.app .filters button[aria-pressed=false]{opacity:1;color:#475569}
+.app .filters button[aria-pressed=true]>span:last-child{color:#182943;background:var(--bg)}
+@media(min-width:1024px) and (max-width:1149px){
+ .app .calendar-layout{display:grid;grid-template-columns:308px minmax(0,1fr);gap:12px}
+ .calendar-layout .filters{grid-template-columns:1fr}
+ .calendar-layout .people-head{display:block}
+}
+@media(max-width:1023px){
+ .drawer .filters button{border:1px solid var(--rule)}
+ .drawer-grid button{display:flex;gap:4px;align-items:center;justify-content:center}
+ .drawer-grid svg{max-width:20px}
+ .drawer-grid .weather{display:flex}
+ .app .drawer .mini section button{max-width:46px}
+ .drawer .left-panel{width:100%;min-width:0}
+}
+@media(max-width:767px){
+ .app .planner .slot-date .dots{align-items:center;justify-content:center;flex:none}
+ .app .planner .slot-date .dots i{flex:none}
+ .app dialog .mini{min-width:0;width:100%}
+ .app .drawer-grid .weather small{display:none}
+}
