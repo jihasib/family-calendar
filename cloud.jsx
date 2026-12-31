@@ -1,3 +1,4 @@
+import {SheetGrip} from "./SheetGrip.jsx"
 import React,{useState as S,useEffect as E,useRef as R} from 'react'
 import {createClient} from '@supabase/supabase-js'
 import {sample} from './model'
@@ -185,7 +186,7 @@ function Pin({setup,cancel,unlock}){
 function PinDialog({cancel,unlock}){
  const ref=R()
  E(()=>{const d=ref.current;d.showModal();return()=>d.close()},[])
- return <dialog aria-label="Parent PIN" ref={ref} onCancel={cancel}><section><Pin cancel={cancel} unlock={unlock}/></section></dialog>
+ return <dialog aria-label="Parent PIN" ref={ref} onCancel={cancel}><section><SheetGrip dismiss={cancel}/><Pin cancel={cancel} unlock={unlock}/></section></dialog>
 }
 function Shared({App}){
  const [failures,count]=S(0)

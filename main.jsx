@@ -1,3 +1,4 @@
+import {SheetGrip} from "./SheetGrip.jsx"
 import {Agenda,Invitation} from './Inbox.jsx'
 import React,{useState as S,useEffect as E,useRef as R} from 'react'
 import {createRoot} from 'react-dom/client'
@@ -25,7 +26,7 @@ function Modal({title,close,children}){
    e.preventDefault()
    e.stopPropagation()
    close()
- }} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="flex items-center justify-between mb-4"><h2 id={titleId}>{title}</h2><button className="square" aria-label={typeof title==='string'?'Close '+title:'Close dialog'} onClick={close}><X/></button></div>{children}</section></dialog>
+ }} onClick={e=>{if(e.target===ref.current)close()}}><section><SheetGrip dismiss={close}/><div className="flex items-center justify-between mb-4"><h2 id={titleId}>{title}</h2><button className="square" aria-label={typeof title==='string'?'Close '+title:'Close dialog'} onClick={close}><X/></button></div>{children}</section></dialog>
 }
 function Weather(){
  const [data,set]=S(null),[info,show]=S(false)
