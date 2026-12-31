@@ -285,3 +285,53 @@ select{appearance:none;padding-right:1.65rem;background:white url("data:image/sv
 .toolbar h2{font-size:1.05rem}
 }
 @media(max-width:420px){.toolbar h2{flex:1 1 100%}.toolbar .find-btn{margin-left:auto}}
+
+/* Calendar geometry stays separate from Tailwind utilities. */
+:root{--gutter:clamp(10px,1.15vw,22px)}
+.app .content{padding-top:.65rem}
+.app :is(button,select,summary,input:not([type=checkbox],[type=radio],[type=hidden])){min-block-size:44px;min-inline-size:44px;touch-action:manipulation}
+.app :is(label,.calendar-work,aside,.agenda,.toolbar h2){word-break:normal;overflow-wrap:break-word;min-width:0}
+.app .toolbar{gap:.4rem;flex-wrap:wrap;margin-bottom:.55rem}
+.app .filters[hidden]{display:none!important}
+.app .filters b,.agenda button,.slot-events button,.app .people-head strong{white-space:normal;overflow:visible;line-height:1.3;overflow-wrap:break-word}
+.filters button,.dates button{padding-inline:.28rem}
+.filters button[aria-pressed=false]{opacity:.68}
+.app .slot-date,.mini section button{width:44px;height:44px}
+.app .slot-date sup{left:auto;right:-3px;top:2px}
+.app .mini>div button{min-width:44px}
+.app .slot-events button{padding:5px;display:block}
+.app .calendar-work,.app .calendar-layout>*{min-width:0}
+.app .hours{--row:max(64px,3.65rem,calc((100dvh - 16rem)/var(--rows)))}
+.app .event{padding:4px 5px;overflow:auto;scrollbar-width:thin}
+.app .event strong,.app .event small{white-space:normal;word-break:normal;hyphens:manual;overflow-wrap:break-word;flex:none}
+.app .event.short strong{font-size:clamp(13px,.96vw,18px)}
+.app .event.short small{margin-top:1px}
+.app .event .symbol{position:static;align-self:flex-end}
+.app .agenda button{height:auto;text-align:left}
+@media(min-width:1150px){
+ .calendar-layout{grid-template-columns:max(308px,14rem) minmax(0,1fr);gap:.72rem}
+ .mini{margin-bottom:.45rem}
+ .mini section button{justify-self:center}
+ .calendar-layout .filters{gap:5px}
+}
+@media(max-width:699px){
+ .app nav button{flex:1 1 0;padding:3px 0;min-width:44px;font-size:clamp(10px,2.8vw,13px)}
+ .app .content{padding:8px 8px calc(6rem + env(safe-area-inset-bottom))}
+ .app .toolbar .modes{flex:1 0 100%;width:100%}
+ .app .toolbar .modes button{padding:4px}
+ .app .filter-toggle{margin-bottom:6px;padding-inline:10px}
+ .app .filters{margin-bottom:6px;grid-template-columns:repeat(auto-fit,minmax(94px,1fr))}
+ .planner .slot{min-height:54px}
+ .app .planner .slot-date{width:100%;height:auto;flex:auto;display:flex;flex-direction:column;justify-content:center;align-items:center;padding:4px 0;gap:4px}
+ .app .slot-date .dots{min-height:6px;flex:none}
+ .app .slot-date sup{right:1px}
+ .planner .present .dots i{outline:1px solid white}
+}
+.app .family h1,.app .event.short strong,.app .event.short small{white-space:normal;overflow:visible;overflow-wrap:break-word}
+.app .family{min-width:44px}
+.app :is(.solid,.borderbtn,.danger,.link,.seg button){white-space:normal;overflow-wrap:break-word}
+.app .actions{flex-wrap:wrap}
+.app button{min-height:44px;min-width:44px;word-break:normal}
+@media(min-width:1400px),(min-width:760px) and (orientation:portrait) and (min-height:1150px){
+ .app :is(.toolbar button,.filters button,.actions button){min-height:52px;min-width:52px}
+}
