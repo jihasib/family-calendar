@@ -250,12 +250,16 @@ function PhotoSettings({photos,start,db,change}){
 function App({editError,embedded,external,db,change:write,revision,control,editing,askPin,signOut,connection}){
  const [now,tick]=S(today),[focus,day]=S(today),[width,resizeWindow]=S(innerWidth),[view,choose]=S(innerWidth<700?'Day':'Month'),[hidden,filter]=S([]),[modal,setModal]=S(''),[draft,edit]=S({}),[idle,sleep]=S(false),[slide,next]=S(0),[kiosk,full]=S(false),[toast,notify]=S(''),[alert,remind]=S(''),last=R(Date.now()),previousDate=R(key(now)),sent=R(new Set())
  const [errands,setErrands]=S({})
+ const [boardNames,setBoardNames]=S(null)
  const [showFilters,setShowFilters]=S(false)
  E(()=>{
    if(!embedded)return
    const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
    function receive(e){
-     if(e.source===window.parent&&origins.includes(e.origin)&&e.data?.type==='errand-counts')setErrands(e.data.counts||{})
+     if(e.source===window.parent&&origins.includes(e.origin)&&e.data?.type==='errand-counts'){
+       setErrands(e.data.counts||{})
+       if(Array.isArray(e.data.profiles)&&e.data.profiles.every(n=>typeof n==='string'))setBoardNames(e.data.profiles)
+     }
    }
    window.addEventListener('message',receive)
    for(const origin of origins)window.parent.postMessage({type:'calendar-day',day:key(focus)},origin)
@@ -281,7 +285,12 @@ function App({editError,embedded,external,db,change:write,revision,control,editi
  return ok
  }
  const assigned=new Set([...db.events,...external].map(e=>e.p))
- const members=db.names.map((_,i)=>i).filter(i=>db.names[i]||assigned.has(i))
+ // Keep stable event slots and custom calendar names. Never write aliases into the calendar database.
+ const labels=db.names.map(name=>{
+   const slot=/^Kid (\d+)$/i.exec(name)
+   return embedded&&boardNames&&slot?(boardNames[Number(slot[1])-1]||''):name
+ })
+ const members=labels.map((_,i)=>i).filter(i=>labels[i]||assigned.has(i))
  const people=members.filter(i=>!hidden.includes(i)),events=[...db.events,...external].filter(e=>e.busy||people.includes(e.p))
  E(()=>{if(!editing){close();sleep(false)}},[editing])
  E(()=>{if(toast){let id=setTimeout(()=>notify(''),3800);return()=>clearTimeout(id)}},[toast])
@@ -329,13 +338,13 @@ function App({editError,embedded,external,db,change:write,revision,control,editi
  <button className="borderbtn today" onClick={()=>day(today())}>Today</button></>}
  {view==='Routines'&&<b className="ml-auto">{fmt(focus,{weekday:'short',month:'short',day:'numeric'})}</b>}
  {calendar&&<button className="borderbtn find-btn" aria-label="Search" onClick={()=>show('Search')}><Search size={19}/><span>Search</span></button>}
- {calendar&&<div className="seg modes">{views.map(t=><button key={t} aria-pressed={t===view} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>}</div>
+ {calendar&&<div className="seg modes">{views.map(t=><button style={{whiteSpace:'nowrap',minHeight:44,wordBreak:'normal'}} key={t} aria-pressed={t===view} onClick={()=>choose(t)} className={t===view?'on':''}>{t==='Week'&&!mobile&&width<1020?'3 days':t}</button>)}</div>}</div>
  <div className={calendar?'calendar-layout':''}>
  {view!=='Lists'&&<aside>
  {calendar&&<Mini {...{focus,day,now}}/>}
  {!mobile&&<div className="people-head"><strong>Family calendars</strong><button className="borderbtn" onClick={()=>show('People')}><UserRoundPlus size={18}/>Manage people</button></div>}
  {mobile&&<button className="borderbtn filter-toggle" aria-expanded={showFilters} aria-controls="calendar-people" onClick={()=>setShowFilters(!showFilters)}>People · {people.length}/{members.length} {showFilters?'▴':'▾'}</button>}
- <div id="calendar-people" className="filters" hidden={mobile&&!showFilters}>{members.map(i=><button key={i} aria-pressed={!hidden.includes(i)} className={'p'+i%5} onClick={()=>toggle(i)}>{db.names[i]?face(i):<CalendarDays size={23}/>}<b>{db.names[i]||'Unassigned'}</b><span>{!hidden.includes(i)&&<Check size={14} strokeWidth={3.4}/>}</span></button>)}</div>{hidden.length>0&&<button className="link" onClick={()=>filter([])}>Show all</button>}</aside>}
+ <div id="calendar-people" className="filters" hidden={mobile&&!showFilters}>{members.map(i=><button key={i} aria-pressed={!hidden.includes(i)} className={'p'+i%5} onClick={()=>toggle(i)}>{labels[i]?face(i):<CalendarDays size={23}/>}<b>{labels[i]||'Unassigned'}</b><span>{!hidden.includes(i)&&<Check size={14} strokeWidth={3.4}/>}</span></button>)}</div>{hidden.length>0&&<button className="link" onClick={()=>filter([])}>Show all</button>}</aside>}
  <div className="calendar-work">
  {view==='Lists'&&<button type="button" className="borderbtn mb-3" onClick={()=>{if(embedded)window.parent.postMessage('calendar-errands','*');else location.assign('https://app.myfamilystar.com/?errands=1&day='+key(focus))}}><ShoppingBasket size={20}/>Family errands</button>}
  {view==='Lists'?<Lists db={db} change={change}/>:!people.length?<p role="status">Select a family member to view their schedule.</p>:view==='Month'?<Month {...{events,focus,go,now,errands,open,day}}/>:view==='Routines'?<Chores {...{db,change,events,people,focus,open}}/>:mobile&&view==='Week'?<div className="stack">{dayList(sunday(focus),7).map(d=><section className="agenda" key={key(d)}><button onClick={()=>go(d)}>{fmt(d,{weekday:'long',month:'short',day:'numeric'})}<ErrandDot count={errands[key(d)]}/></button>{events.filter(e=>!e.phase&&occurs(e,d)).sort((a,b)=>a.start.localeCompare(b.start)).map(e=><button className={'p'+(e.busy?'busy':e.p%5)} key={e.id} onClick={()=>open(e,d)}>{e.icon} {e.title} · {clock(hr(e.start))}</button>)}</section>)}</div>:<Schedule {...{events,days,open,go,now,errands}} mode={view}/>}
