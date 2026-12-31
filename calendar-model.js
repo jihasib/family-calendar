@@ -3,6 +3,21 @@ import {occurs} from './model.js'
 const prefix = /^all day\s*[·•:]\s*/i
 const clean = value => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase()
 export const isSlot = name => /^kid\s+(\d+)$/i.exec(name || '')
+// A removed calendar person leaves an empty index. Never reuse that index:
+// receipts, appointments and feed assignments may still refer to it.
+export function missingBoardSlot(names, profiles) {
+  if (!profiles || names.length >= 256) return null
+  const existing = new Set(names.map(clean))
+  const index = profiles.findIndex((name,i) => clean(name) &&
+    !existing.has(clean(name)) && !existing.has('kid '+(i+1)))
+  return index < 0 ? null : 'Kid '+(index+1)
+}
+
+// Budget 40px per two-line chip and 28px for an overflow action.
+export function monthLimit(count, height) {
+  const room = Math.max(120,height) - 50
+  return count * 40 <= room ? count : Math.max(1,Math.floor((room-28)/40))
+}
 export function roster(names, profiles) {
   // Never compact the array. The index is a foreign key on saved events.
   const occupied = new Set(names.filter(n => !isSlot(n)).map(clean))

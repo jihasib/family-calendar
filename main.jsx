@@ -3,7 +3,7 @@ import React,{useState as S,useEffect as E,useRef as R} from 'react'
 import {createRoot} from 'react-dom/client'
 import {LockKeyhole,ArrowUpRight,UserRoundPlus,Search,CalendarDays,ListChecks,ShoppingBasket,Images,RefreshCw,Settings,Maximize,Minimize,ScanLine,Plus,Check,ChevronLeft,ChevronRight,ChevronDown,Sun,CloudSun,CloudRain,Cloud,Star,X,Camera,Download,Trash2,ImagePlus,Play,Sunrise,Moon,MapPin,CalendarCheck,CalendarHeart,CloudSnow,Bell,Menu,Clock,CalendarRange} from 'lucide-react'
 import {key,pad,date,plus,fmt,month,time,hr,clock,dayList,uid,occurs,sample,parseText,phases} from './model'
-import {displayedEvents,forDay,roster,isSlot} from './calendar-model.js'
+import {displayedEvents,forDay,roster,isSlot,missingBoardSlot,monthLimit} from './calendar-model.js'
 import './style.css'
 import './family.css'
 const origins=['https://app.myfamilystar.com','https://fs.arcticfir4.chatgpt.site']
@@ -14,7 +14,7 @@ import {Cloud as CloudLogin,bucket,usePictures,api} from './cloud'
 let promptInstall
 window.addEventListener('beforeinstallprompt',e=>{e.preventDefault();promptInstall=e})
 if(import.meta.env.PROD&&'serviceWorker'in navigator)navigator.serviceWorker.register('/sw.js').catch(()=>{})
-const face=(i,name='')=><span className="face fallback" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}<img alt="" src={'/'+i%5+'.svg'} onLoad={e=>e.target.parentElement.classList.add('loaded')} onError={e=>e.target.hidden=true}/></span>
+const face=(i,name='')=><span className="face fallback" aria-hidden="true">{name.trim().charAt(0).toUpperCase()}<img alt="" aria-hidden="true" src={'/'+i%5+'.svg'} onLoad={e=>e.target.parentElement.classList.add('loaded')} onError={e=>e.target.hidden=true}/></span>
 const when=e=>e.allDay?'All day':clock(hr(e.start))
 function Modal({title,close,children}){
  const titleId=React.useId()
@@ -25,7 +25,7 @@ function Modal({title,close,children}){
    e.preventDefault()
    e.stopPropagation()
    close()
- }} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="flex items-center justify-between mb-4"><h2 id={titleId}>{title}</h2><button className="square" aria-label="Close" onClick={close}><X/></button></div>{children}</section></dialog>
+ }} onClick={e=>{if(e.target===ref.current)close()}}><section><div className="flex items-center justify-between mb-4"><h2 id={titleId}>{title}</h2><button className="square" aria-label={typeof title==='string'?'Close '+title:'Close dialog'} onClick={close}><X/></button></div>{children}</section></dialog>
 }
 function Weather(){
  const [data,set]=S(null),[info,show]=S(false)
@@ -84,7 +84,7 @@ const longDate=d=>fmt(d,{weekday:'long',month:'long',day:'numeric',year:'numeric
 function Mini({focus,day,now}){
  const start=sunday(new Date(focus.getFullYear(),focus.getMonth(),1))
  const move=n=>day(new Date(focus.getFullYear(),focus.getMonth()+n,1,12))
- return <section className="mini"><div><strong>{month(focus)}</strong><button aria-label="Previous month" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label="Next month" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
+ return <section className="mini"><div><strong>{month(focus)}</strong><button aria-label="Previous month in date picker" onClick={()=>move(-1)}><ChevronLeft size={18}/></button><button aria-label="Next month in date picker" onClick={()=>move(1)}><ChevronRight size={18}/></button></div>
  <section>{dayList(start,7).map(d=><small key={key(d)}>{fmt(d,{weekday:'narrow'})}</small>)}
  {dayList(start,plus(start,35).getMonth()===focus.getMonth()?42:35).map(d=><button key={key(d)} aria-label={longDate(d)} aria-pressed={key(d)===key(focus)} className={key(d)===key(now)?'present':d.getMonth()!==focus.getMonth()?'dim':''} onClick={()=>day(d)}>{d.getDate()}</button>)}</section></section>
 }
@@ -109,20 +109,26 @@ function datesInMonth(focus){
 }
 function Month({focus,events,go,now,errands,open,day,mobile}){
  const [selected,pick]=S(null)
- const capacity=Math.max(1,Math.floor(((innerHeight-220)/(datesInMonth(focus)/7)-52)/46))
+ const [height,setHeight]=S(()=>window.innerHeight)
+ E(()=>{
+   const resize=()=>setHeight(window.innerHeight)
+   window.addEventListener('resize',resize)
+   return ()=>window.removeEventListener('resize',resize)
+ },[])
+ const cellHeight=(height-220)/(datesInMonth(focus)/7)
  const start=sunday(new Date(focus.getFullYear(),focus.getMonth(),1))
  const dates=dayList(start,plus(start,35).getMonth()===focus.getMonth()?42:35)
  return <div className="planner" style={{'--weeks':dates.length/7}}>
  {dates.slice(0,7).map(d=><strong key={key(d)}>{fmt(d,{weekday:'short'})}</strong>)}
  {dates.map(d=>{
  const es=forDay(events,d)
- const limit=es.length>capacity?capacity-1:capacity
+ const limit=monthLimit(es.length,cellHeight)
  const label=longDate(d)
  return <div key={key(d)} className={'slot'+(d.getMonth()!==focus.getMonth()?' outside':'')+(key(d)===key(focus)?' picked':'')}>
  <button className="slot-create" aria-label={'Add event on '+label} onClick={()=>{day(d);open(null,d)}}/>
  <button className={'slot-date'+(key(d)===key(now)?' present':'')} aria-label={'View '+label+', '+es.length+' events'} onClick={()=>mobile?pick(d):go(d)}>{d.getDate()}<ErrandDot count={errands[key(d)]}/><span aria-hidden="true" className="dots">{es.slice(0,4).map(e=><i className={'p'+(e.busy?'busy':e.p%5)} key={e.id}/>)}</span></button>
- <div className="slot-events">{es.slice(0,limit).map(e=><button key={e.id} className={'p'+(e.busy?'busy':e.p%5)} onClick={()=>{day(d);open(e,d)}} title={e.title} data-day={!!e.allDay}>{!e.allDay&&when(e)+' '}{e.title}</button>)}
- {es.length>limit&&<button className="overflow-link" onClick={()=>pick(d)}>{limit?' +'+(es.length-limit)+' more':es.length+' events'}</button>}</div>
+ <div className="slot-events">{es.slice(0,limit).map(e=><button key={e.id} className={'p'+(e.busy?'busy':e.p%5)} onClick={()=>{day(d);open(e,d)}} title={e.title} data-day={!!e.allDay}><span className="month-chip-label">{!e.allDay&&when(e)+' '}{e.title}</span></button>)}
+ {es.length>limit&&<button className="overflow-link" aria-haspopup="dialog" aria-label={'Show '+(es.length-limit)+' more events on '+label} onClick={()=>pick(d)}>+{es.length-limit} more</button>}</div>
 
  </div>
  })}
@@ -226,7 +232,7 @@ function Editor({askPin,initial,save,remove,names,scan,tools}){
  wait(true);try{await save({...e,title:e.title.trim(),icon:chore?'':e.icon||'📅'})}finally{wait(false)}}}>
  {scan?<><div className="flex gap-2 flex-wrap"><label className="borderbtn"><Camera size={19}/>Take photo<input hidden type="file" accept="image/*" capture="environment" onChange={v=>read(v.target.files[0])} disabled={busy}/></label><label className="borderbtn"><ImagePlus size={19}/>Upload<input hidden type="file" accept="image/*" onChange={v=>read(v.target.files[0])} disabled={busy}/></label>
  <button type="button" className="link" disabled={busy} onClick={()=>{pic('sample');patch({title:'Dental checkup',date:key(plus(today(),2)),start:'14:30',end:'15:30',location:'Salem Family Dental',icon:'🦷'});report('Sample details · Review before adding.')}}>Try sample</button></div>
- {photo==='sample'?<div className="flyer">🦷 Salem Family Dental<h3>Dental checkup</h3>{short(plus(today(),2))} · 2:30 PM</div>:photo&&<img alt="Selected appointment or flyer for scanning" className="object-contain max-h-48 w-full" src={photo}/>}
+ {photo==='sample'?<div className="flyer">🦷 Salem Family Dental<h3>Dental checkup</h3>{short(plus(today(),2))} · 2:30 PM</div>:photo&&<img alt="Preview of the appointment card or flyer to scan" className="object-contain max-h-48 w-full" src={photo}/>}
  {vision&&photo&&photo!=='sample'&&<button type="button" disabled={busy} className="borderbtn" onClick={aiScan}>Read with OpenAI</button>}
  <p role="status">{msg||'Scan an appointment card or flyer. The first scan runs on this device.'}</p></>:!e.id&&!initial.visibility&&<div className="seg">{['Event','Chore'].map((t,i)=><button key={t} type="button" className={i===+chore?'on':''} onClick={()=>patch({phase:i?'Morning':'',repeat:i?'Daily':'Once'})}>{t}</button>)}</div>}
  {!e.id&&!scan&&!initial.visibility&&!chore&&<div className="pair"><button type="button" className="borderbtn" onClick={()=>tools('Import notice')}>Paste or .ics</button><button type="button" className="borderbtn" onClick={()=>tools('Parent agenda')}>Parent agenda</button></div>}
@@ -373,6 +379,29 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  if(ok&&modal&&!obj.done)draftRevision.current++
  return ok
  }
+ // Append only the anonymous slot through the normal revision-checked save.
+ // Board names remain session-only and old person indices stay untouched.
+ const missing=missingBoardSlot(source.names,boardNames)
+ const addingSlot=R(false)
+ const [slotAttempt,finishSlot]=S(0)
+ const failedSlot=R(null)
+ E(()=>{
+   if(!missing||modal||addingSlot.current)return
+   if(failedSlot.current===missing || document.hidden)return
+   addingSlot.current=true
+   failedSlot.current=missing
+   write({addPerson:missing},revision).finally(()=>{
+     addingSlot.current=false
+     finishSlot(n=>n+1)
+   })
+ },[missing,revision,modal,slotAttempt,boardNames])
+ E(()=>{
+   if(!missing)return
+   const timer=setInterval(()=>{
+     if(!addingSlot.current){failedSlot.current=null;finishSlot(n=>n+1)}
+   },30000)
+   return ()=>clearInterval(timer)
+ },[missing])
  const labels=roster(source.names,boardNames)
  const db={...source,names:labels}
  const members=labels.map((_,i)=>i).filter(i=>labels[i])
@@ -416,7 +445,7 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  const timeLive=now.toLocaleTimeString('en-US',{hour:'numeric',minute:'2-digit'})
  let title=view==='Day'?longDate(focus):view==='Lists'?'Family lists':view==='Routines'?'Routines':span===7&&days[0].getMonth()!==days[6].getMonth()?fmt(days[0],{month:'short',year:days[0].getFullYear()!==days[6].getFullYear()?'numeric':undefined})+' – '+fmt(days[6],{month:'short',year:'numeric'}):month(focus)
  const health=<details className="health" key={failures>=2?'warning':'normal'} open={failures>=2||undefined}><summary aria-label={'Connection: '+connection} title={connection}><i data-good={connection==='Live'||connection==='Refresh mode'}/></summary><div role="status">{connection==='Refresh mode'?'Checking every 30 seconds':connection}<button className="borderbtn" onClick={retry}>Retry now</button></div></details>
- const actions=<>{control}<button className="square" aria-label={kiosk?'Exit full screen':'Full screen'} onClick={kioskMode}>{kiosk?<Minimize/>:<Maximize size={21}/>}</button><button aria-label="Scan photo" className="borderbtn scan" onClick={()=>open(null,focus,9,people.find(i=>db.names[i])??db.names.findIndex(Boolean),'',true)}><ScanLine size={21}/><span>Scan photo</span></button><button className="solid add" onClick={add} aria-label="Create"><Plus size={24}/> <span>Create</span></button></>
+ const actions=<>{control}<button className="square" aria-label={kiosk?'Exit full screen calendar':'Open calendar full screen'} onClick={kioskMode}>{kiosk?<Minimize/>:<Maximize size={21}/>}</button><button aria-label="Scan photo to create an event" className="borderbtn scan" onClick={()=>open(null,focus,9,people.find(i=>db.names[i])??db.names.findIndex(Boolean),'',true)}><ScanLine size={21}/><span>Scan photo</span></button><button className="solid add" onClick={add} aria-label={view==='Lists'?'Create a list':view==='Routines'?'Create a chore':'Create an event'}><Plus size={24}/> <span>Create</span></button></>
  const sidebar=<aside className="left-panel">
  {(compact||calendar)&&<Mini {...{focus,day:d=>{day(d);toggleDrawer(false)},now}}/>}
  <div className="people-head"><strong>{view==='Routines'?'Show people':'Family calendars'}</strong><button className="borderbtn" onClick={()=>{toggleDrawer(false);show('People')}}><UserRoundPlus size={18}/>Manage people</button></div>
@@ -436,16 +465,16 @@ function App({editError,embedded,external,db:source,failures,retry,change:write,
  <button onClick={signOut}>{embedded?'Close calendar':'Sign out'}</button></div></details>
  return <div className={'app '+(kiosk?'kiosk':'')}>
  <a className="skip-cal" href="#work" onClick={e=>{e.preventDefault();document.getElementById('work').focus()}}>Skip to main content</a>
- {!compact&&<nav aria-label="Family tools"><img src="/icon.svg" alt="" width="46"/>{navigation}</nav>}
+ {!compact&&<nav aria-label="Family tools"><img src="/icon.svg" alt="My Family Star calendar" width="46"/>{navigation}</nav>}
  {compact&&drawer&&<div className="drawer"><Modal title="My family" close={()=>toggleDrawer(false)}>
  {familyMenu}<div className="drawer-grid">{navigation}</div>
  <div className="drawer-grid"><button onClick={()=>{toggleDrawer(false);scan()}}><ScanLine/>Scan photo</button><button onClick={()=>{toggleDrawer(false);show('Search')}}><Search/>Search</button>{control}<button onClick={kioskMode}>{kiosk?'Exit full screen':'Full screen'}</button><Weather/></div>
  {sidebar}</Modal></div>}
  <main><header className="calendar-head">
- <button className="square" aria-label="Toggle sidebar" aria-expanded={compact?drawer:!collapsed} onClick={()=>compact?toggleDrawer(true):collapse(!collapsed)}><Menu/></button>
+ <button className="square" aria-label={(compact?drawer:!collapsed)?'Close calendar sidebar':'Open calendar sidebar'} aria-expanded={compact?drawer:!collapsed} onClick={()=>compact?toggleDrawer(true):collapse(!collapsed)}><Menu/></button>
  {!mobile&&familyMenu}
  {view!=='Lists'&&<><button className="borderbtn today" onClick={()=>day(today())}>Today</button>
- <div className="arrows"><button aria-label="Previous" onClick={()=>shift(-1)}><ChevronLeft/></button><button aria-label="Next" onClick={()=>shift(1)}><ChevronRight/></button></div></>}
+ <div className="arrows"><button aria-label={'Previous '+((view==='Month'||view==='Agenda')?'month':view==='Week'?(span===7?'week':'3 days'):'day')} onClick={()=>shift(-1)}><ChevronLeft/></button><button aria-label={'Next '+((view==='Month'||view==='Agenda')?'month':view==='Week'?(span===7?'week':'3 days'):'day')} onClick={()=>shift(1)}><ChevronRight/></button></div></>}
  <h1>{mobile&&view!=='Lists'?<button className="pick-date" onClick={()=>show('Choose date')}>{view==='Routines'?short(focus):month(focus)}<ChevronDown size={16}/></button>:view==='Routines'?short(focus)+' · Routines':title}</h1>
  {health}
  {!mobile&&<><button className="square" aria-label="Search" onClick={()=>show('Search')}><Search size={20}/></button><Weather/><div className="actions">{actions}</div></>}

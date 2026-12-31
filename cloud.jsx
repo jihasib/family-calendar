@@ -64,7 +64,7 @@ if(!embedded&&/^https:\/\/[a-z0-9-]+\.supabase\.co\/?$/.test(url)&&pk?.startsWit
  client=createClient(url,pk,{auth:recovering?{detectSessionInUrl:true,flowType:'implicit',persistSession:false,autoRefreshToken:false,storageKey:'calendar-recovery'}:{detectSessionInUrl:false,flowType:'implicit'}})
 }
 const loading=<div className="cal-skeleton" role="status" aria-label="Loading calendar"><div/>{Array.from({length:35},(_,i)=><i key={i}/>)}</div>
-const frame=children=><div className="gate"><section className="stack"><img width="54" alt="" src="/icon.svg"/>{children}</section></div>
+const frame=children=><div className="gate"><section className="stack"><img width="54" alt="" aria-hidden="true" src="/icon.svg"/>{children}</section></div>
 function Recovery(){
  const [account,setAccount]=S(''),[status,setStatus]=S('loading'),[msg,warn]=S('')
  E(()=>{
@@ -270,7 +270,7 @@ function Shared({App}){
  if(!row&&online!=='Retrying'&&online!=='Offline')return loading
  if(!row)return frame((online==='Retrying'||online==='Offline')?<><h2>Calendar unavailable</h2><p>Refresh your dashboard and try again.</p><button className="solid" onClick={read}>Try again</button><button onClick={signOut}>{embedded?'Close':'Sign out'}</button>{embedded&&<a href="https://calendar.myfamilystar.com/" target="_blank" rel="noopener noreferrer">Use separate calendar login</a>}</>:<p>Loading shared calendar…</p>)
  if(!row.plan)return frame(<Pin setup unlock={unlock}/>)
- const control=<button className="borderbtn gatebtn" onClick={editing?lock:()=>prompt(true)} aria-label={editing?'Lock now':'Parent unlock'}>{editing?<LockKeyholeOpen size={19}/>:<LockKeyhole size={19}/>}<span>{editing?'Lock now':'Parent'}</span></button>
+ const control=<button className="borderbtn gatebtn" onClick={editing?lock:()=>prompt(true)} aria-label={editing?'Lock parent controls now':'Unlock parent controls with PIN'}>{editing?<LockKeyholeOpen size={19}/>:<LockKeyhole size={19}/>}<span>{editing?'Lock now':'Parent'}</span></button>
  return <><App retry={read} failures={failures} embedded={embedded} external={external} db={{...row.plan,done:row.done}} revision={row.revision} change={write} control={control} editing={editing} askPin={askPin} editError={error} signOut={signOut} connection={pending?'Saving…':online}/>
  {error&&<button className="toast" style={{zIndex:22}} onClick={()=>warn('')}>{error} ×</button>}
  {ask&&<PinDialog cancel={()=>finish(false)} unlock={()=>{unlock();finish(true)}}/>}</>

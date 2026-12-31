@@ -11,7 +11,7 @@
 .cal-skeleton div{grid-column:1/-1;width:55%;height:44px}
 .cal-skeleton>*{background:#f0f4fa;border-radius:12px}
 @media(prefers-reduced-motion:no-preference){.cal-skeleton{animation:pulseCal 1.3s ease-in-out infinite alternate}@keyframes pulseCal{to{opacity:.5}}}
-.whole button,.slot-events button[data-day=true]{background:var(--p,#e2edff);color:#182943;width:100%;min-height:44px;border-radius:9px;overflow:hidden;text-overflow:ellipsis}
+.whole button{background:var(--p,#e2edff);color:#182943;width:100%;min-height:44px;border-radius:9px;overflow:hidden;text-overflow:ellipsis}
 .app h1,.app h2,dialog h2{font-weight:600;letter-spacing:-.02em}
 .app nav button,.left-panel button{font-size:max(14px,.86rem);font-weight:500}
 button:disabled,.app button:disabled,dialog button:disabled,.solid:disabled{background:#e2e8f0!important;color:#475569!important;opacity:1!important;cursor:not-allowed;border-color:#e2e8f0}
@@ -27,7 +27,7 @@ button:disabled,.app button:disabled,dialog button:disabled,.solid:disabled{back
 .app .modes{display:flex;width:fit-content;max-width:100%;margin:0 0 12px auto}
 .app .planner .slot{min-height:0;height:max(100px,calc((100dvh - 220px)/var(--weeks)));overflow:hidden}
 .slot .slot-events{flex:1;min-height:0;display:flex;flex-direction:column;gap:2px}
-.slot .slot-events button{display:block;width:100%;white-space:nowrap;text-overflow:ellipsis;min-height:0;flex:1 1 0;max-height:44px;line-height:1.15;font-size:14px;padding:1px 4px;color:#182943}
+.slot .slot-events button{display:block;width:100%;flex:none;line-height:1.2;font-size:14px;color:#182943}
 .slot .slot-events button[data-day=true],.whole button{background:var(--bg);font-weight:600}
 .app .slot-date{min-height:32px;height:32px}
 .app .person{color:#182943;background:white;border:1px solid var(--rule)}
@@ -115,11 +115,16 @@ button:disabled,.app button:disabled,dialog button:disabled,.solid:disabled{back
 dialog .mini{display:block}
 dialog .mini section{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:0}
 dialog .mini section button{width:100%;padding:0}
-.app .planner .slot-events button{white-space:nowrap;overflow:hidden;overflow-wrap:normal;padding:0 3px;min-block-size:0;max-width:100%}
+.app .planner .slot-events button{
+ height:auto;min-height:24px;max-height:none;max-width:100%;white-space:normal;
+ overflow:visible;overflow-wrap:anywhere;padding:2px 4px;line-height:1.2
+}
+.app .planner .month-chip-label{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;overflow:hidden}
+.app .planner .slot-events .overflow-link{color:#1b4f9a;font-weight:600;background:transparent}
 .app .planner .slot{padding:2px}
 @media(min-width:768px){
  .app .planner .slot-date{height:44px}
- .app .planner .slot{min-height:100px}
+ .app .planner .slot{min-height:120px;height:auto;min-block-size:max(120px,calc((100dvh - 220px)/var(--weeks)))}
  .app .slot-events .overflow-link{font-size:14px;color:#1b4f9a}
  .app .calendar-head .actions{flex-wrap:nowrap}
 }
