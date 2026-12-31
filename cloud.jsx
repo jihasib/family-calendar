@@ -142,11 +142,14 @@ export function Cloud({App}){
  return frame(<form className="stack" onSubmit={async e=>{
  e.preventDefault();wait(true);warn('')
  try{const data=new FormData(e.target),{error}=await client.auth.signInWithPassword({email:data.get('email').trim(),password:data.get('password')});if(error)warn('Could not sign in. Check your family email, password and connection.')}catch{warn('Could not connect.')}finally{wait(false)}
- }}><h2>Family calendar</h2><p>Sign in with your family account.</p>
+ }}><h2>Family calendar</h2>
+ <a className="solid" style={{display:'grid',placeItems:'center',minHeight:48}} href="https://app.myfamilystar.com/open-calendar">Continue with My Family Star</a>
+ <a className="link" lang="es" style={{minHeight:44,display:'grid',placeItems:'center'}} href="https://app.myfamilystar.com/open-calendar?lang=es">Entrar con My Family Star</a>
+ <details open={!!error}><summary style={{cursor:'pointer',minHeight:44}}>Previous calendar sign-in</summary>
  <label>Email<input name="email" type="email" autoComplete="username" defaultValue={address.current} required/></label>
  <label>Password<input name="password" type="password" autoComplete="current-password" required/></label>
  {error&&<p role="alert">{error}</p>}<button className="solid" disabled={busy}>{busy?'Signing in…':'Sign in'}</button>
- <button type="button" className="link" disabled={busy} onClick={e=>{address.current=e.currentTarget.form.elements.email.value;setForgot(true)}}>Forgot password?</button>
+ <button type="button" className="link" disabled={busy} onClick={e=>{address.current=e.currentTarget.form.elements.email.value;setForgot(true)}}>Forgot password?</button></details>
  <p><a href="https://www.myfamilystar.com/privacy" >Privacy Policy</a> · <a href="https://www.myfamilystar.com/terms">Terms of Service</a></p></form>)
 }
 async function signOut(){
